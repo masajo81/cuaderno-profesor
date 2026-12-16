@@ -4,8 +4,9 @@ import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 import * as CU from './curriculo.js';
+import * as EV from './evaluacion.js';
 
-const VERSION = '0.3.0 Â· Fase 3';
+const VERSION = '0.4.0 Â· Fase 4';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -211,8 +212,8 @@ const cabecera = (titulo, extra = '', atras = '') => `
 // ======================================================================
 // Router
 // ======================================================================
-const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes, lista: vLista, alumno: vAlumno };
-const SECCION = { clase: 'clases', lista: 'hoy', grupo: 'grupos', alumno: 'grupos' };
+const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes, lista: vLista, alumno: vAlumno, calificar: vCalificar, importar: vImportar };
+const SECCION = { clase: 'clases', lista: 'hoy', grupo: 'grupos', alumno: 'grupos', calificar: 'clases', importar: 'clases' };
 function pintar() {
   if (!C.unlocked()) return;
   const [v, ...args] = (location.hash.slice(1) || 'hoy').split('/');
@@ -433,8 +434,125 @@ function vClase(id) {
   return cabecera(h(cl.nombre), '', '#clases') + tabs + cuerpo;
 }
 // Las fases siguientes añaden pestañas a la clase aquí.
-const TABS_EXTRA_CLASE = { prog: '📚 Programación' };
-const RENDER_EXTRA_CLASE = { prog: vProgramacion };
+const TABS_EXTRA_CLASE = { notas: '🎯 Notas', prog: '📚 Programación' };
+const RENDER_EXTRA_CLASE = { notas: vNotas, prog: vProgramacion };
+
+// ---------- Fase 4: notas ----------
+let evSel = 1;
+const fmt = n => n == null ? '' : String(EV.r2(n)).replace('.', ',');
+const clsNota = n => n == null ? '' : n < 5 ? 'n-f' : n >= 8.6 ? 'n-sb' : '';
+function vNotas(cl) {
+  const al = alumnosClase(cl), pr = EV.pruebasDe(cl.id, evSel), pesos = EV.ponderacion(cl.id, evSel);
+  const cur = CU.curriculoDe(cl.materia);
+  const tiposUsados = Object.keys(EV.TIPOS).filter(t => pr.some(p => p.tipo === t) || pesos[t]);
+  const evs = [1, 2, 3].map(e => `<button class="${e === evSel ? 'on' : ''}" data-act="evSel" data-e="${e}">${e}.ª ev.</button>`).join('') + `<button class="${evSel === 0 ? 'on' : ''}" data-act="evSel" data-e="0">Final</button>`;
+  const cab = `<div class="fila" style="flex-wrap:wrap;gap:6px"><div class="tabs mini">${evs}</div>
+    ${evSel ? `<button class="btn mini no" data-act="nuevaPrueba" data-clase="${cl.id}">+ Prueba</button>
+    <button class="btn mini sec no" data-act="ponderar" data-clase="${cl.id}">⚖️ Ponderación</button>` : ''}
+    <button class="btn mini sec no" data-act="importarExcel" data-clase="${cl.id}">📥 Importar Excel</button></div>`;
+  if (!al.length) return `<div class="card">${cab}<div class="vacio">Sin alumnado.</div></div>`;
+  if (evSel === 0) {
+    const filas = al.map(a => { const ns = [1, 2, 3].map(e => EV.notaEval(cl.id, e, a.id).nota); const f = EV.notaFinal(cl.id, a.id); const c = cur ? EV.notaCriterios(cl.id, a.id, cur.criterios).nota : null;
+      return `<tr class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><td>${h(nombreAl(a))}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b></td><td>${EV.CALIF(f)}</td>${cur ? `<td class="muted">${fmt(c)}</td>` : ''}</tr>`; }).join('');
+    return `<div class="card" style="overflow-x:auto">${cab}<h2>Evaluación final</h2><table class="tabla notas"><thead><tr><th>Alumno/a</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th><th></th>${cur ? '<th title="Nota calculada con los pesos de los criterios de la programación">Por criterios</th>' : ''}</tr></thead><tbody>${filas}</tbody></table>
+      <p class="muted small">Final = media de las evaluaciones con nota. «Por criterios» usa los pesos de la programación y solo cuenta pruebas vinculadas a criterios.</p></div>`;
+  }
+  const colsP = pr.map(p => `<th class="prueba" data-href="calificar/${encodeURIComponent(p.id)}" title="${h(EV.TIPOS[p.tipo] || '')}${p.criterios?.length ? ' · Crit. ' + h(p.criterios.join(', ')) : ''}"><span class="tp tp-${p.tipo}"></span>${h(p.nombre)}</th>`).join('');
+  const filas = al.map(a => {
+    const { nota, medias } = EV.notaEval(cl.id, evSel, a.id, pr);
+    return `<tr><td class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${h(nombreAl(a))}</td>
+      ${pr.map(p => { const v = EV.valor(EV.calif(p.id, a.id)); return `<td class="${clsNota(v)}">${EV.calif(p.id, a.id)?.np ? 'NP' : fmt(v)}</td>`; }).join('')}
+      ${tiposUsados.map(t => `<td class="med">${fmt(medias[t])}</td>`).join('')}
+      <td class="${clsNota(nota)}"><b>${fmt(nota)}</b></td><td>${EV.CALIF(nota)}</td></tr>`;
+  }).join('');
+  return `<div class="card" style="overflow-x:auto">${cab}
+    <p class="small">Ponderación: ${tiposUsados.map(t => `${EV.TIPOS[t]} <b>${fmt(pesos[t] || 0)} %</b>`).join(' · ')}</p>
+    ${pr.length ? `<table class="tabla notas"><thead><tr><th>Alumno/a</th>${colsP}${tiposUsados.map(t => `<th class="med">Media ${h(EV.TIPOS[t].split(' ')[0].toLowerCase())}</th>`).join('')}<th>Nota</th><th></th></tr></thead><tbody>${filas}</tbody></table>
+    <p class="muted small">Toca el nombre de una prueba para calificar rápido. Si falta un instrumento, su peso se reparte entre los demás.</p>`
+    : '<div class="vacio">No hay pruebas en esta evaluación. Crea una con <b>+ Prueba</b> o importa tu Excel.</div>'}</div>`;
+}
+
+function vCalificar(id) {
+  const p = M.get('pruebas', id); if (!p) return cabecera('Prueba no encontrada', '', '#clases');
+  const cl = M.get('clases', p.clase), al = alumnosClase(cl);
+  const rub = p.tipo === 'cuaderno';
+  const filas = al.map((a, i) => {
+    const c = EV.calif(p.id, a.id) || {};
+    if (rub) {
+      const r = c.rub || [0, 0, 0, 0], n = EV.valor(c);
+      return `<li class="rub-fila"><span class="nom">${h(nombreAl(a))}</span>
+        <span class="rub">${EV.RUBRICA.map((k, j) => `<span class="rub-c" title="${h(k.k)}"><small>${h(k.k.slice(0, 5))}</small>${[1, 2, 3, 4].map(v => `<button class="${r[j] === v ? 'on' : ''}" data-act="rub" data-p="${p.id}" data-al="${a.id}" data-j="${j}" data-v="${v}" title="${h(k.d[v - 1])}">${v}</button>`).join('')}</span>`).join('')}
+        <button class="np ${c.np ? 'on' : ''}" data-act="np" data-p="${p.id}" data-al="${a.id}" title="No entregado">NP</button>
+        <b class="rub-nota ${clsNota(n)}">${c.np ? '0' : fmt(n) || '—'}</b></span></li>`;
+    }
+    return `<li><span class="num">${i + 1}</span><span class="nom">${h(nombreAl(a))}</span>
+      <input class="nota-in" type="text" inputmode="decimal" data-p="${p.id}" data-al="${a.id}" value="${c.np ? 'NP' : fmt(c.nota)}" placeholder="—"></li>`;
+  }).join('');
+  return cabecera(h(p.nombre), `<button class="btn mini sec" data-act="editarPrueba" data-id="${p.id}">✏️ Editar</button>`, `#clase/${encodeURIComponent(p.clase)}`) + `
+    <div class="card"><p class="small"><b>${h(cl.nombre)}</b> · ${p.ev}.ª evaluación · ${h(EV.TIPOS[p.tipo])}${p.fecha ? ' · ' + fechaCorta(p.fecha) : ''}${p.criterios?.length ? ' · Criterios ' + h(p.criterios.join(', ')) : ''}</p>
+      ${rub ? `<p class="muted small">Rúbrica del cuaderno: toca 1-4 en cada criterio (pasa el dedo o el ratón para ver el descriptor). Nota = puntos × 10 ÷ 16. Con todo 2 sale un 5. <b>NP</b> = no entregado (0).</p>
+        <details class="small"><summary>Ver descriptores</summary><table class="tabla"><thead><tr><th>Criterio</th><th>4</th><th>3</th><th>2</th><th>1</th></tr></thead><tbody>${EV.RUBRICA.map(k => `<tr><td><b>${h(k.k)}</b></td>${[3, 2, 1, 0].map(i => `<td class="izq">${h(k.d[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`
+        : '<p class="muted small">Escribe la nota y pulsa Intro para pasar al siguiente. Admite coma decimal. «NP» = no presentado (cuenta 0). Vacío = sin nota.</p>'}
+    </div>
+    <div class="card"><ul class="lista calif">${filas}</ul></div>`;
+}
+
+function fichaNotas(a) {
+  const cls = clasesDeAlumno(a); if (!cls.some(cl => EV.pruebasDe(cl.id).length)) return '';
+  return `<div class="card" style="overflow-x:auto"><h2>Notas</h2><table class="tabla"><thead><tr><th>Materia</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th></tr></thead><tbody>
+    ${cls.map(cl => { const ns = [1, 2, 3].map(e => EV.notaEval(cl.id, e, a.id).nota), f = EV.notaFinal(cl.id, a.id);
+      return `<tr><td><span class="punto" style="background:${colorClase(cl)}"></span>${h(M.get('materias', cl.materia)?.nombre)}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b> ${EV.CALIF(f)}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+}
+
+// ---------- Importar Excel (se procesa en este dispositivo) ----------
+let IMP = null;
+function vImportar(claseId) {
+  const cl = M.get('clases', claseId);
+  if (!IMP || IMP.clase !== claseId || !cl) return cabecera('Importar Excel', '', `#clase/${encodeURIComponent(claseId)}`) + `<div class="card"><div class="vacio">Vuelve a la clase y pulsa <b>📥 Importar Excel</b>.</div></div>`;
+  const A = IMP.analisis;
+  const opTipo = t => `<option value="">— ignorar —</option>${Object.entries(EV.TIPOS).map(([k, v]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${v}</option>`).join('')}`;
+  const existentes = alumnosClase(cl), clave = x => EV.sinTildes(x);
+  const mapa = new Set(existentes.filter(x => !x.ficticio).map(x => clave(`${x.apellidos}, ${x.nombre}`)));
+  const nuevos = A ? A.alumnos.filter(x => !mapa.has(clave(x.nombre))).length : 0;
+  return cabecera(`📥 Importar · ${h(cl.corto || cl.nombre)}`, '', `#clase/${encodeURIComponent(claseId)}`) + `
+    <div class="card"><p class="small">Archivo: <b>${h(IMP.archivo)}</b>. Se lee <b>solo en este dispositivo</b>; no se envía a ningún sitio.</p>
+      <label class="campo">Hoja</label><select id="imp-hoja">${IMP.hojas.map((s, i) => `<option value="${i}" ${i === IMP.hoja ? 'selected' : ''}>${h(s.nombre)}</option>`).join('')}</select>
+      ${!A ? '<div class="aviso ko"><span>En esta hoja no encuentro la fila de cabecera con «ALUMNOS/AS». Elige otra hoja de calificaciones.</span></div>' : `
+      <div class="fila" style="flex-wrap:wrap;margin-top:8px"><label class="campo no">Evaluación</label><select id="imp-ev">${[1, 2, 3].map(e => `<option ${e === A.ev ? 'selected' : ''}>${e}</option>`).join('')}</select>
+      ${cl.grupos.length > 1 ? `<label class="campo no">Alumnado nuevo al grupo</label><select id="imp-grupo">${cl.grupos.map(g => `<option value="${g}">${h(M.get('grupos', g)?.nombre)}</option>`).join('')}</select>` : ''}</div>
+      <p class="small">👥 ${A.alumnos.length} alumnos en la hoja · ${A.alumnos.length - nuevos} ya en el cuaderno · <b>${nuevos} nuevos</b>.</p>
+      ${existentes.some(x => x.ficticio) ? `<label class="check"><input type="checkbox" id="imp-fict" checked> Borrar el alumnado ficticio de ${h(cl.grupos.map(g => M.get('grupos', g)?.nombre).join(' y '))}</label>` : ''}`}
+    </div>
+    ${A ? `<div class="card" style="overflow-x:auto"><h2>Columnas con notas</h2><p class="muted small">Revisa el tipo de cada columna. Las de MEDIA, NOTA o TOTAL se ignoran: la app las calcula sola.</p>
+      <table class="tabla"><thead><tr><th>Col.</th><th class="izq">Cabecera</th><th>Notas</th><th>Tipo</th></tr></thead><tbody>
+      ${A.columnas.map((c, i) => `<tr><td>${c.letra}</td><td class="izq">${h(c.cab)}${c.grupo && c.grupo !== c.cab ? ` <span class="muted small">(${h(c.grupo)})</span>` : ''}</td><td>${c.n}</td><td><select class="imp-tipo" data-i="${i}">${opTipo(c.tipo)}</select></td></tr>`).join('')}
+      </tbody></table>
+      <button class="btn ancho" data-act="impConfirmar" data-clase="${claseId}" style="margin-top:12px">Importar alumnado y notas</button></div>` : ''}`;
+}
+async function formPrueba(p) {
+  const cl = M.get('clases', p.clase), cur = CU.curriculoDe(cl?.materia);
+  const sel = new Set(p.criterios || []);
+  const r = await modal(`<h2>${p.id ? 'Editar prueba' : 'Nueva prueba'}</h2><p class="muted small">${h(cl?.nombre)}</p>
+    <label class="campo">Nombre</label><input name="nombre" required value="${h(p.nombre || '')}" placeholder="Examen T3, Cuaderno 1.ª revisión, Mapa de Europa…">
+    <div class="fila"><div style="flex:1"><label class="campo">Tipo</label><select name="tipo">${Object.entries(EV.TIPOS).map(([k, v]) => `<option value="${k}" ${k === p.tipo ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label class="campo">Evaluación</label><select name="ev">${[1, 2, 3].map(e => `<option ${e === Number(p.ev) ? 'selected' : ''}>${e}</option>`).join('')}</select></div></div>
+    <label class="campo">Fecha</label><input type="date" name="fecha" value="${h(p.fecha || '')}">
+    ${cur ? `<label class="campo">Criterios que evalúa</label><div class="crit-sel">${cur.criterios.map(c => `<label class="check" title="${h(c.texto)}"><input type="checkbox" name="c_${c.id}" ${sel.has(c.id) ? 'checked' : ''}> ${h(c.id)} <span class="muted">(${fmt(c.peso)} %)</span></label>`).join('')}</div>` : ''}
+    <p class="muted small">El tipo «Cuaderno» se califica con la rúbrica de 4 criterios.</p>
+    ${botonesModal('Guardar', p.id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
+  if (!r) return;
+  if (r._accion === 'borrar') {
+    if (!confirm('¿Borrar la prueba y todas sus notas?')) return;
+    for (const c of M.all('calif', c => c.prueba === p.id)) M.borrar('calif', c.id);
+    M.borrar('pruebas', p.id); toast('Prueba borrada.'); location.hash = 'clase/' + encodeURIComponent(p.clase); return;
+  }
+  const criterios = cur ? cur.criterios.filter(c => r['c_' + c.id]).map(c => c.id) : (p.criterios || []);
+  const n = M.put('pruebas', { ...p, nombre: r.nombre.trim(), tipo: r.tipo, ev: Number(r.ev), fecha: r.fecha, criterios });
+  tabClase = 'notas'; evSel = Number(r.ev);
+  location.hash = 'calificar/' + encodeURIComponent(n.id); pintar();
+}
+function titulo(s) { return s.toLowerCase().replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Del|La|Las|Los|Y)\b/g, w => w.toLowerCase()); }
 
 // ---------- Fase 3: programación (unidades y criterios) ----------
 const TRIM = { 1: '1.ª evaluación', 2: '2.ª evaluación', 3: '3.ª evaluación' };
@@ -529,7 +647,7 @@ function vAlumno(id) {
     </div>`;
 }
 // Las fases siguientes (notas, tutoría) añaden bloques a la ficha aquí.
-const FICHA_EXTRA = [];
+const FICHA_EXTRA = [fichaNotas];
 
 // ======================================================================
 // Vista: GRUPOS
@@ -659,7 +777,31 @@ function vAjustes() {
 document.addEventListener('change', async e => {
   if (e.target.id === 'sel-curso') { cursoId = e.target.value; await kvSet('cursoActivo', cursoId); toast('Curso activo: ' + cursoId); }
   if (e.target.id === 'sel-bloqueo') { ajustes.bloqueoMin = Number(e.target.value); await kvSet('ajustes', ajustes); toast('Guardado.'); }
+  if (e.target.id === 'imp-hoja' && IMP) { IMP.hoja = Number(e.target.value); await analizarImp(); pintar(); }
+  if (e.target.classList.contains('nota-in')) guardarNotaInput(e.target);
 });
+function guardarNotaInput(inp) {
+  const t = inp.value.trim().toUpperCase(), { p, al } = inp.dataset;
+  if (!t) EV.ponerNota(p, al, null);
+  else if (t === 'NP') EV.ponerNota(p, al, { np: true, nota: null, rub: null });
+  else {
+    const n = Number(t.replace(',', '.'));
+    if (isNaN(n) || n < 0 || n > 10) { inp.classList.add('mal'); toast('Nota entre 0 y 10, o NP.'); return; }
+    EV.ponerNota(p, al, { nota: n, np: false, rub: null });
+  }
+  inp.classList.remove('mal'); inp.classList.add('ok');
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.classList?.contains('nota-in')) return;
+  e.preventDefault();
+  const ins = [...document.querySelectorAll('.nota-in')], i = ins.indexOf(e.target);
+  (ins[i + 1] || e.target).focus(); ins[i + 1]?.select();
+});
+async function analizarImp() {
+  const hoja = IMP.hojas[IMP.hoja];
+  IMP.filas = await hoja.leer();
+  IMP.analisis = EV.analizarHoja(IMP.filas, hoja.nombre);
+}
 
 // ======================================================================
 // Acciones
@@ -768,6 +910,67 @@ const ACCIONES = {
     M.tocar(); router();
   },
   tutoria({ id }) { const g = M.get('grupos', id); M.put('grupos', { ...g, tutoria: !g.tutoria }); router(); },
+
+  // ---- notas ----
+  evSel({ e }) { evSel = Number(e); pintar(); },
+  async nuevaPrueba({ clase }) { await formPrueba({ clase, ev: evSel, tipo: 'examen', fecha: M.iso(new Date()), criterios: [] }); },
+  async editarPrueba({ id }) { await formPrueba(M.get('pruebas', id)); },
+  async ponderar({ clase }) {
+    const p = EV.ponderacion(clase, evSel);
+    const r = await modal(`<h2>⚖️ Ponderación · ${evSel}.ª evaluación</h2><p class="muted small">Porcentaje de cada instrumento. Lo que no uses, déjalo en 0.</p>
+      ${Object.entries(EV.TIPOS).map(([k, v]) => `<div class="fila"><label class="campo no" style="flex:1">${v}</label><input type="number" step="0.5" min="0" max="100" name="${k}" value="${p[k] || 0}" style="width:90px"> %</div>`).join('')}
+      <label class="check"><input type="checkbox" name="todas" value="1"> Aplicar a las tres evaluaciones</label>
+      ${botonesModal('Guardar')}`);
+    if (!r) return;
+    const pesos = {}; for (const k of Object.keys(EV.TIPOS)) { const v = Number(r[k]); if (v > 0) pesos[k] = v; }
+    const tot = Object.values(pesos).reduce((a, b) => a + b, 0);
+    for (const ev of r.todas ? [1, 2, 3] : [evSel]) EV.guardarPonderacion(clase, ev, pesos);
+    toast(tot === 100 ? 'Ponderación guardada.' : `Guardada. Ojo: suma ${fmt(tot)} % (se reparte en proporción).`, 4000); pintar();
+  },
+  rub({ p, al, j, v }) {
+    const c = EV.calif(p, al) || {}, r = [...(c.rub || [0, 0, 0, 0])];
+    r[Number(j)] = Number(v);
+    EV.ponerNota(p, al, { rub: r, np: false, nota: EV.notaRubrica(r) });
+    pintar();
+  },
+  np({ p, al }) { const c = EV.calif(p, al); EV.ponerNota(p, al, c?.np ? null : { np: true, rub: null, nota: null }); pintar(); },
+  async importarExcel({ clase }) {
+    const f = await elegirArchivo('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); if (!f) return;
+    try {
+      const hojas = await EV.abrirExcel(f);
+      let i = hojas.findIndex(s => new RegExp(`Calificaciones\\s*${evSel || 1}`, 'i').test(s.nombre));
+      if (i < 0) i = Math.max(0, hojas.findIndex(s => /Calificaciones/i.test(s.nombre)));
+      IMP = { clase, archivo: f.name, hojas, hoja: i };
+      await analizarImp();
+      location.hash = 'importar/' + encodeURIComponent(clase);
+    } catch (e) { toast('No se pudo leer el Excel: ' + e.message, 5000); }
+  },
+  impConfirmar({ clase }) {
+    const cl = M.get('clases', clase), A = IMP?.analisis; if (!A) return;
+    const ev = Number($('#imp-ev').value), grupo = $('#imp-grupo')?.value || cl.grupos[0];
+    const tipos = [...document.querySelectorAll('.imp-tipo')].map(s => s.value);
+    if ($('#imp-fict')?.checked) for (const g of cl.grupos) for (const a of alumnosDe(g).filter(a => a.ficticio)) M.borrar('alumnos', a.id);
+    const clave = x => EV.sinTildes(x);
+    const ya = {}; for (const a of alumnosClase(cl)) ya[clave(`${a.apellidos}, ${a.nombre}`)] = a.id;
+    let nNuevos = 0, nNotas = 0;
+    const ids = A.alumnos.map(x => {
+      const k = clave(x.nombre); if (ya[k]) return ya[k];
+      const [ap, no] = x.nombre.includes(',') ? x.nombre.split(',').map(s => s.trim()) : ['', x.nombre];
+      const a = M.put('alumnos', { grupo, apellidos: titulo(ap), nombre: titulo(no) }, { silencioso: true });
+      ya[k] = a.id; nNuevos++; return a.id;
+    });
+    const hojaN = EV.sinTildes(IMP.hojas[IMP.hoja].nombre).replace(/[^a-z0-9]/g, '');
+    A.columnas.forEach((c, i) => {
+      if (!tipos[i]) return;
+      const pid = `${clase}|xl|${hojaN}|${c.letra}`;
+      M.put('pruebas', { ...(M.get('pruebas', pid) || { criterios: [], fecha: '' }), id: pid, clase, ev, tipo: tipos[i], nombre: c.cab || c.letra, origen: 'excel' }, { silencioso: true });
+      A.alumnos.forEach((x, j) => { const n = EV.aNumero(IMP.filas[x.fila][c.col]); if (n != null && n >= 0 && n <= 10) { EV.ponerNota(pid, ids[j], { nota: n, np: false, rub: null }); nNotas++; } });
+    });
+    M.tocar();
+    evSel = ev; tabClase = 'notas'; IMP = null;
+    toast(`Importado: ${nNuevos} alumnos nuevos y ${nNotas} notas.`, 5000);
+    location.hash = 'clase/' + encodeURIComponent(clase);
+  },
 
   unidad({ clase, n, e }) { CU.marcarUnidad(clase, Number(n), e); pintar(); },
   async curriculoCarpeta() {

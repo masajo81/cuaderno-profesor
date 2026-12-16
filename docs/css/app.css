@@ -147,6 +147,30 @@ textarea { min-height: 84px; resize: vertical; }
 .tabla .izq { text-align: left !important; }
 .tabla.crit td { vertical-align: top; }
 
+/* ---------- Fase 4: notas y rúbrica ---------- */
+.tabs.mini { margin: 0; } .tabs.mini button { padding: 6px 10px; font-size: .85rem; }
+.tabla.notas th.prueba { cursor: pointer; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; max-height: 140px; font-weight: 600; color: var(--ink); }
+.tabla.notas th.prueba:hover { color: var(--acc); }
+.tabla.notas td:first-child { white-space: nowrap; }
+.tabla .med { background: #f7f8fa; color: var(--muted); }
+.n-sb { color: #2f7d5b; font-weight: 700; }
+.tp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 0 4px; background: #999; }
+.tp-examen { background: #c25a1b; } .tp-cuaderno { background: #2f7d5b; } .tp-practica { background: #5c7cfa; } .tp-proyecto { background: #6a4fb3; } .tp-oral { background: #e0a100; } .tp-registro { background: #737373; }
+.nota-in { width: 80px; text-align: center; font-size: 1.05rem; padding: 6px; border: 1px solid #d5dbe5; border-radius: 8px; margin-left: auto; }
+.nota-in.ok { border-color: #2f7d5b; background: #f1faf5; } .nota-in.mal { border-color: var(--ko); background: #fff5f5; }
+.rub-fila { flex-wrap: wrap; }
+.rub-fila .nom { min-width: 170px; }
+.rub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.rub-c { display: inline-flex; align-items: center; gap: 2px; background: #f7f8fa; border-radius: 8px; padding: 2px 4px; }
+.rub-c small { width: 40px; font-size: .7rem; color: var(--muted); }
+.rub button, .rub .np { width: 32px; height: 34px; border: 1px solid #d5dbe5; background: #fff; border-radius: 6px; font-weight: 700; cursor: pointer; }
+.rub button.on { background: var(--acc); color: #fff; border-color: var(--acc); }
+.rub .np.on { background: var(--ko); color: #fff; border-color: var(--ko); }
+.rub-nota { min-width: 42px; text-align: right; font-size: 1.05rem; }
+.crit-sel { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.check { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; margin: 6px 0; }
+@media (max-width: 760px) { .rub-fila .nom { min-width: 100%; } .rub { margin-left: 0; } }
+
 /* ---------- horario semanal ---------- */
 .semana { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
 .semana th { font-size: .85rem; color: var(--muted); font-weight: 600; padding: 4px; }

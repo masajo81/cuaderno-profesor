@@ -1,7 +1,7 @@
 // Service worker: la app funciona sin conexión.
 // Primero red SIN caché del navegador (para recibir actualizaciones al momento); si no hay conexión, copia guardada.
-const CACHE = 'cuaderno-v0.3.0';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/crypto.js', 'js/db.js', 'js/model.js', 'js/storage.js', 'js/horario.js', 'js/curriculo.js','manifest.webmanifest',
+const CACHE = 'cuaderno-v0.4.0';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/crypto.js', 'js/db.js', 'js/model.js', 'js/storage.js', 'js/horario.js', 'js/curriculo.js', 'js/evaluacion.js','manifest.webmanifest',
   'img/logo-ms.png', 'img/logo-ies.png', 'img/icon-192.png', 'img/icon-512.png', 'img/icon-maskable-512.png', 'img/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
