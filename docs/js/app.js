@@ -4,7 +4,7 @@ import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 
-const VERSION = '0.1.3 · Fase 1';
+const VERSION = '0.1.4 · Fase 1';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -654,7 +654,12 @@ function aplicarHorario(cfg) {
 (async () => {
   $('#version').textContent = VERSION;
   ajustes = { ...ajustes, ...((await kvGet('ajustes')) || {}) };
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    // Si llega una versión nueva y la app aún está bloqueada (sin datos abiertos), recargar para usarla.
+    let recargado = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recargado && !C.unlocked()) { recargado = true; location.reload(); } });
+  }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await ST.initCarpeta();
   await pantallaBloqueo();
