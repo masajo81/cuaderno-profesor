@@ -6,7 +6,7 @@ import { kvGet, kvSet } from './db.js';
 import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
 
-const VERSION = '0.4.1 Â· Fase 4';
+const VERSION = '0.4.2 Â· Fase 4';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
