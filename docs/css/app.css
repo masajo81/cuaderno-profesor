@@ -111,6 +111,31 @@ textarea { min-height: 84px; resize: vertical; }
 .diario-item:last-child { border-bottom: 0; }
 .diario-item .fecha { font-weight: 700; font-size: .9rem; }
 
+/* ---------- Fase 2: lista, tablas, ficha ---------- */
+.enlace { cursor: pointer; }
+.lista li.enlace:hover, tr.enlace:hover { background: #fafbfc; }
+.al-fila { flex-wrap: wrap; border-left: 4px solid transparent; padding-left: 8px !important; }
+.al-fila .nom { min-width: 180px; cursor: pointer; }
+.al-fila .botones { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.al-fila .sep { width: 8px; }
+.b-est, .b-marca { border: 1px solid #d5dbe5; background: #fff; border-radius: 8px; min-width: 38px; height: 38px; font-weight: 700; cursor: pointer; font-size: .95rem; }
+.b-marca { font-size: 1.05rem; opacity: .45; }
+.b-marca.on { opacity: 1; background: #fff6e6; border-color: #f0c27a; }
+.b-est.b-f.on { background: var(--ko); color: #fff; border-color: var(--ko); }
+.b-est.b-r.on { background: #e0a100; color: #fff; border-color: #e0a100; }
+.b-est.b-j.on { background: #5c7cfa; color: #fff; border-color: #5c7cfa; }
+.est-f { border-left-color: var(--ko) !important; background: #fff5f5; }
+.est-r { border-left-color: #e0a100 !important; background: #fffaeb; }
+.est-j { border-left-color: #5c7cfa !important; background: #f3f5ff; }
+.chip.est-f { background: #fde7e7; color: var(--ko); } .chip.est-r { background: #fff2cc; color: #8a6100; } .chip.est-j { background: #e6ebff; color: #3b54c4; }
+.tabla { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tabla th { text-align: center; font-size: .8rem; color: var(--muted); padding: 6px 4px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.tabla th:first-child, .tabla td:first-child { text-align: left; }
+.tabla td { text-align: center; padding: 7px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.n-f { color: var(--ko); font-weight: 700; } .n-r { color: #8a6100; font-weight: 700; }
+.punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+@media (max-width: 760px) { .al-fila .nom { min-width: 100%; } .b-est, .b-marca { min-width: 40px; height: 40px; } }
+
 /* ---------- horario semanal ---------- */
 .semana { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
 .semana th { font-size: .85rem; color: var(--muted); font-weight: 600; padding: 4px; }

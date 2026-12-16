@@ -1,10 +1,10 @@
-import * as C from './crypto.js';
+﻿import * as C from './crypto.js';
 import * as M from './model.js';
 import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 
-const VERSION = '0.1.6 · Fase 1';
+const VERSION = '0.2.0 · Fase 2';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -210,16 +210,18 @@ const cabecera = (titulo, extra = '', atras = '') => `
 // ======================================================================
 // Router
 // ======================================================================
-const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes };
-function router() {
+const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes, lista: vLista, alumno: vAlumno };
+const SECCION = { clase: 'clases', lista: 'hoy', grupo: 'grupos', alumno: 'grupos' };
+function pintar() {
   if (!C.unlocked()) return;
-  const [v, id] = (location.hash.slice(1) || 'hoy').split('/');
+  const [v, ...args] = (location.hash.slice(1) || 'hoy').split('/');
   const fn = VISTAS[v] || vHoy;
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (a.dataset.v + 's' === v) || (v === 'clase' && a.dataset.v === 'clases') || (v === 'grupo' && a.dataset.v === 'grupos')));
-  $('#vista').innerHTML = fn(decodeURIComponent(id || ''));
+  const sec = SECCION[v] || v;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === sec));
+  $('#vista').innerHTML = fn(...args.map(decodeURIComponent));
   pintarEstado();
-  window.scrollTo(0, 0);
 }
+function router() { pintar(); window.scrollTo(0, 0); }
 addEventListener('hashchange', router);
 
 // Acciones por delegación (data-act)
@@ -245,6 +247,43 @@ function ultimaSesion(cid, fecha, franja) {
   return sesionesDe(cid).find(s => (s.fecha < fecha || (s.fecha === fecha && Number(s.franja) < Number(franja))) && (s.hecho || s.pendiente));
 }
 const franjaInfo = n => curso()?.franjas?.find(f => String(f.n) === String(n));
+
+// ---------- Fase 2: asistencia, marcas y tareas ----------
+const ESTADOS = { F: { txt: 'Falta', cls: 'f' }, R: { txt: 'Retraso', cls: 'r' }, J: { txt: 'Justificada', cls: 'j' } };
+const MARCAS = { '+': { txt: 'Positivo', ico: '👍' }, '-': { txt: 'Negativo', ico: '👎' }, T: { txt: 'Sin tarea', ico: '📕' }, M: { txt: 'Sin material', ico: '🎒' } };
+const nombreAl = a => `${a.apellidos ? a.apellidos + ', ' : ''}${a.nombre}`;
+const alumnosClase = cl => cl.grupos.flatMap(g => alumnosDe(g).map(a => ({ ...a, g: M.get('grupos', g)?.nombre })))
+  .sort((a, b) => (a.apellidos + a.nombre).localeCompare(b.apellidos + b.nombre, 'es'));
+const buscarSesion = (clase, fecha, franja) => M.all('sesiones', s => s.clase === clase && s.fecha === fecha && String(s.franja ?? '') === String(franja ?? ''))[0];
+const clasesDeAlumno = a => clasesCurso().filter(c => c.grupos.includes(a.grupo));
+function statsAlumno(alId, claseId) {
+  const st = { F: 0, R: 0, J: 0, '+': 0, '-': 0, T: 0, M: 0, sesiones: 0 };
+  for (const s of M.all('sesiones', s => s.clase === claseId)) {
+    if (!s.asis && !s.marcas) continue;
+    st.sesiones++;
+    const e = s.asis?.[alId]; if (e) st[e]++;
+    for (const m of s.marcas?.[alId] || []) st[m]++;
+  }
+  return st;
+}
+function resumenAsis(s, al) {
+  if (!s?.asis) return '';
+  const n = { F: 0, R: 0, J: 0 };
+  for (const a of al) { const e = s.asis[a.id]; if (e) n[e]++; }
+  const p = (k, s, pl) => `${k} ${k === 1 ? s : pl}`;
+  return `${p(al.length - n.F - n.J, 'presente', 'presentes')} · ${p(n.F, 'falta', 'faltas')} · ${p(n.R, 'retraso', 'retrasos')}${n.J ? ` · ${p(n.J, 'justificada', 'justificadas')}` : ''}`;
+}
+const tareasPara = (clase, fecha) => M.all('tareas', t => t.clase === clase && t.entrega === fecha);
+// Próximo día (después de 'fecha') en que hay clase con este grupo, según el horario.
+function siguienteClase(clase, fecha) {
+  const dias = new Set(M.all('horario', x => x.curso === cursoId && x.clase === clase).map(x => x.dia));
+  if (!dias.size) return '';
+  const d = M.deIso(fecha);
+  for (let i = 1; i <= 21; i++) { const n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i); if (dias.has(M.DIAS[n.getDay()]) && !esNoLectivo(M.iso(n))) return M.iso(n); }
+  return '';
+}
+// Días no lectivos (se completan en la Fase 6 con el calendario escolar).
+const esNoLectivo = f => !!M.all('calendario', c => c.fecha === f && c.tipo === 'festivo').length;
 
 // ======================================================================
 // Vista: HOY
@@ -302,17 +341,21 @@ function vHoy() {
 
 function tarjetaClase(e, fr, f, marca) {
   const cl = M.get('clases', e.clase); if (!cl) return '<div class="sesion">Clase no encontrada</div>';
-  const hoy = M.all('sesiones', s => s.clase === cl.id && s.fecha === f && String(s.franja) === String(fr.n))[0];
+  const hoy = buscarSesion(cl.id, f, fr.n);
   const prev = ultimaSesion(cl.id, f, fr.n);
-  const nAl = cl.grupos.reduce((n, g) => n + alumnosDe(g).length, 0);
+  const al = alumnosClase(cl), nAl = al.length;
+  const entregas = tareasPara(cl.id, f);
   return `<div class="sesion ${marca === 'ahora' ? 'ahora' : ''}" style="--c:${colorClase(cl)}">
     <div class="tit">
       <h3>${h(cl.nombre)}</h3><span class="chip">${h(e.aula || cl.aula)}</span><span class="chip">${nAl} al.</span>
       ${marca === 'ahora' ? '<span class="badge-ahora">AHORA</span>' : marca === 'siguiente' ? '<span class="chip">Siguiente</span>' : ''}
-      <div class="der"><button class="btn mini ${hoy ? 'sec' : ''}" data-act="sesion" data-clase="${cl.id}" data-fecha="${f}" data-franja="${fr.n}">${hoy ? '✏️ Editar' : '✏️ Anotar'}</button>
+      <div class="der"><button class="btn mini ${hoy?.asis ? 'sec' : ''}" data-href="lista/${encodeURIComponent(cl.id)}/${f}/${fr.n}">🙋 Lista</button>
+      <button class="btn mini ${hoy?.hecho ? 'sec' : ''}" data-act="sesion" data-clase="${cl.id}" data-fecha="${f}" data-franja="${fr.n}">${hoy?.hecho ? '✏️ Editar' : '✏️ Anotar'}</button>
       <button class="icono" data-href="clase/${encodeURIComponent(cl.id)}" title="Abrir clase">›</button></div>
     </div>
     <div class="recuerdo">
+      ${entregas.map(t => `<div class="pend"><b>📌 Entregan hoy:</b> ${br(t.texto)}</div>`).join('')}
+      ${hoy?.asis ? `<div class="muted small">🙋 ${resumenAsis(hoy, al)}</div>` : ''}
       ${prev ? `${prev.hecho ? `<div><b>La última vez (${fechaCorta(prev.fecha)}):</b> ${br(prev.hecho)}</div>` : ''}${prev.pendiente ? `<div class="pend"><b>Pendiente:</b> ${br(prev.pendiente)}</div>` : ''}`
              : '<div class="muted">Aún no hay sesiones anotadas en esta clase.</div>'}
       ${hoy?.hecho ? `<div class="hecho-hoy"><b>Hoy:</b> ${br(hoy.hecho)}</div>` : ''}
@@ -348,26 +391,115 @@ function vClases() {
 
 function vClase(id) {
   const cl = M.get('clases', id); if (!cl) return cabecera('Clase no encontrada', '', '#clases');
-  const tabs = `<div class="tabs"><button data-act="tab" data-t="diario" class="${tabClase === 'diario' ? 'on' : ''}">📝 Diario</button><button data-act="tab" data-t="alumnado" class="${tabClase === 'alumnado' ? 'on' : ''}">👥 Alumnado</button></div>`;
+  const TABS = { diario: '📝 Diario', alumnado: '👥 Alumnado', resumen: '📊 Asistencia y actitud', ...(TABS_EXTRA_CLASE || {}) };
+  if (!TABS[tabClase]) tabClase = 'diario';
+  const tabs = `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button data-act="tab" data-t="${k}" class="${tabClase === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const varios = cl.grupos.length > 1;
+  const al = alumnosClase(cl);
   let cuerpo = '';
   if (tabClase === 'diario') {
     const ses = sesionesDe(cl.id);
     cuerpo = `<div class="card"><div class="fila"><h2>Diario de clase</h2><button class="btn mini no" data-act="sesion" data-clase="${cl.id}" data-fecha="${M.iso(new Date())}" data-franja="">+ Anotar sesión</button></div>
-      ${ses.length ? ses.map(s => `<div class="diario-item">
+      ${ses.length ? ses.map(s => {
+        const t = s.tareaId ? M.get('tareas', s.tareaId) : null;
+        return `<div class="diario-item">
         <div class="fila"><span class="fecha">${fechaCorta(s.fecha)}${s.franja ? ' · ' + (franjaInfo(s.franja)?.inicio || '') : ''}</span>
+        ${s.franja ? `<button class="btn mini sec no" data-href="lista/${encodeURIComponent(cl.id)}/${s.fecha}/${s.franja}">🙋 Lista</button>` : ''}
         <button class="icono no" data-act="sesion" data-clase="${cl.id}" data-fecha="${s.fecha}" data-franja="${s.franja ?? ''}" data-id="${s.id}" title="Editar">✏️</button></div>
         ${s.hecho ? `<div><b>Dado:</b> ${br(s.hecho)}</div>` : ''}
         ${s.pendiente ? `<div><b>Pendiente:</b> ${br(s.pendiente)}</div>` : ''}
+        ${t ? `<div><b>📌 Tarea</b> (para el ${fechaCorta(t.entrega)}): ${br(t.texto)}</div>` : ''}
         ${s.obs ? `<div class="muted"><b>Observaciones:</b> ${br(s.obs)}</div>` : ''}
-      </div>`).join('') : '<div class="vacio">Todavía no hay sesiones anotadas.</div>'}</div>`;
-  } else {
-    const varios = cl.grupos.length > 1;
-    const al = cl.grupos.flatMap(g => alumnosDe(g).map(a => ({ ...a, g: M.get('grupos', g)?.nombre }))).sort((a, b) => (a.apellidos + a.nombre).localeCompare(b.apellidos + b.nombre, 'es'));
+        ${s.asis ? `<div class="muted small">🙋 ${resumenAsis(s, al)}</div>` : ''}
+      </div>`; }).join('') : '<div class="vacio">Todavía no hay sesiones anotadas.</div>'}</div>`;
+  } else if (tabClase === 'alumnado') {
     cuerpo = `<div class="card"><div class="fila"><h2>Alumnado (${al.length})</h2>${cl.grupos.map(g => `<button class="btn mini sec no" data-href="grupo/${encodeURIComponent(g)}">Editar ${h(M.get('grupos', g)?.nombre)}</button>`).join('')}</div>
-      ${al.length ? `<ul class="lista">${al.map((a, i) => `<li><span class="num">${i + 1}</span><span class="nom">${h(a.apellidos)}${a.apellidos ? ', ' : ''}${h(a.nombre)}</span>${varios ? `<span class="chip">${h(a.g)}</span>` : ''}${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}</li>`).join('')}</ul>` : '<div class="vacio">Sin alumnado. Añádelo desde el grupo.</div>'}</div>`;
+      ${al.length ? `<ul class="lista">${al.map((a, i) => `<li class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><span class="num">${i + 1}</span><span class="nom">${h(nombreAl(a))}</span>${varios ? `<span class="chip">${h(a.g)}</span>` : ''}${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}<span class="muted">›</span></li>`).join('')}</ul>` : '<div class="vacio">Sin alumnado. Añádelo desde el grupo.</div>'}</div>`;
+  } else if (tabClase === 'resumen') {
+    const filas = al.map(a => ({ a, st: statsAlumno(a.id, cl.id) }));
+    const nSes = M.all('sesiones', s => s.clase === cl.id && (s.asis || s.marcas)).length;
+    cuerpo = `<div class="card" style="overflow-x:auto"><h2>Asistencia y actitud · ${nSes} sesiones con lista</h2>
+      ${al.length ? `<table class="tabla"><thead><tr><th>Alumno/a</th><th title="Faltas">F</th><th title="Retrasos">R</th><th title="Justificadas">J</th><th title="Positivos">👍</th><th title="Negativos">👎</th><th title="Sin tarea">📕</th><th title="Sin material">🎒</th><th>% asist.</th></tr></thead><tbody>
+      ${filas.map(({ a, st }) => { const pct = nSes ? Math.round(100 * (nSes - st.F) / nSes) : null;
+        return `<tr data-href="alumno/${encodeURIComponent(a.id)}" class="enlace"><td>${h(nombreAl(a))}${varios ? ` <span class="chip">${h(a.g)}</span>` : ''}</td>
+        <td class="${st.F ? 'n-f' : ''}">${st.F || ''}</td><td class="${st.R ? 'n-r' : ''}">${st.R || ''}</td><td>${st.J || ''}</td><td>${st['+'] || ''}</td><td class="${st['-'] ? 'n-f' : ''}">${st['-'] || ''}</td><td>${st.T || ''}</td><td>${st.M || ''}</td>
+        <td class="${pct !== null && pct < 85 ? 'n-f' : ''}">${pct === null ? '—' : pct + ' %'}</td></tr>`; }).join('')}</tbody></table>` : '<div class="vacio">Sin alumnado.</div>'}
+      <p class="muted small">En rojo: asistencia por debajo del 85 %. Toca un nombre para ver su ficha.</p></div>`;
+  } else if (TABS_EXTRA_CLASE?.[tabClase]) {
+    cuerpo = RENDER_EXTRA_CLASE[tabClase](cl);
   }
   return cabecera(h(cl.nombre), '', '#clases') + tabs + cuerpo;
 }
+// Las fases siguientes añaden pestañas a la clase aquí.
+const TABS_EXTRA_CLASE = {};
+const RENDER_EXTRA_CLASE = {};
+
+// ======================================================================
+// Vista: PASAR LISTA (una sesión)
+// ======================================================================
+function vLista(claseId, fecha, franja) {
+  const cl = M.get('clases', claseId); if (!cl) return cabecera('Clase no encontrada', '', '#hoy');
+  const s = buscarSesion(claseId, fecha, franja) || {};
+  const al = alumnosClase(cl), varios = cl.grupos.length > 1;
+  const fr = franjaInfo(franja);
+  const filas = al.map(a => {
+    const e = s.asis?.[a.id] || '', ms = s.marcas?.[a.id] || [];
+    return `<li class="al-fila ${e ? 'est-' + ESTADOS[e].cls : ''}">
+      <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${h(nombreAl(a))}${varios ? ` <span class="chip">${h(a.g)}</span>` : ''}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}</span>
+      <span class="botones">
+        ${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls} ${e === k ? 'on' : ''}" data-act="asis" data-al="${a.id}" data-k="${k}" title="${ESTADOS[k].txt}">${k}</button>`).join('')}
+        <span class="sep"></span>
+        ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca ${ms.includes(k) ? 'on' : ''}" data-act="marca" data-al="${a.id}" data-k="${k}" title="${m.txt}">${m.ico}</button>`).join('')}
+      </span></li>`;
+  }).join('');
+  const ctx = `data-clase="${cl.id}" data-fecha="${fecha}" data-franja="${franja}"`;
+  return cabecera(`🙋 ${h(cl.corto || cl.nombre)}`, '', '#hoy') + `
+    <div class="card lista-cab" ${ctx}>
+      <div class="fila" style="flex-wrap:wrap"><span><b>${fechaLarga(M.deIso(fecha))}</b>${fr ? ' · ' + fr.inicio : ''}</span>
+        <button class="btn mini sec no" data-act="todosPresentes" ${ctx}>Todos presentes</button>
+        <button class="btn mini no" data-act="sesion" ${ctx}>✏️ Anotar sesión</button></div>
+      <p class="small" id="resumen-lista">${al.length ? (resumenAsis(s, al) || `${al.length} presentes`) : 'Sin alumnado en esta clase.'}</p>
+      <p class="muted small">Toca <b>F</b> falta · <b>R</b> retraso · <b>J</b> justificada. Sin marcar = presente. 👍 positivo · 👎 negativo · 📕 sin tarea · 🎒 sin material.</p>
+    </div>
+    <div class="card"><ul class="lista lista-asis" ${ctx}>${filas}</ul></div>`;
+}
+
+function guardarSesionLista(ds, fn) {
+  const s = buscarSesion(ds.clase, ds.fecha, ds.franja) || { clase: ds.clase, fecha: ds.fecha, franja: Number(ds.franja) || ds.franja, hecho: '', pendiente: '', obs: '' };
+  const n = { ...s, asis: { ...(s.asis || {}) }, marcas: { ...(s.marcas || {}) } };
+  fn(n);
+  M.put('sesiones', n);
+  pintar();   // repinta sin mover el scroll
+}
+
+// ======================================================================
+// Vista: FICHA DEL ALUMNO
+// ======================================================================
+function vAlumno(id) {
+  const a = M.get('alumnos', id); if (!a) return cabecera('Alumno no encontrado', '', '#grupos');
+  const g = M.get('grupos', a.grupo);
+  const cls = clasesDeAlumno(a);
+  const eventos = [];
+  for (const cl of cls) for (const s of M.all('sesiones', s => s.clase === cl.id)) {
+    const e = s.asis?.[a.id], ms = s.marcas?.[a.id] || [];
+    if (e || ms.length) eventos.push({ f: s.fecha, fr: s.franja, cl, e, ms });
+  }
+  eventos.sort((x, y) => (y.f + y.fr).localeCompare(x.f + x.fr));
+  return cabecera(h(nombreAl(a)), `<button class="btn mini sec" data-act="alumno" data-grupo="${a.grupo}" data-id="${a.id}">✏️ Editar</button>`, `#grupo/${encodeURIComponent(a.grupo)}`) + `
+    <div class="card"><div class="fila" style="flex-wrap:wrap"><span><b>${h(g?.nombre)}</b> ${g?.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''} ${a.neae ? '<span class="chip tutor">NEAE</span>' : ''} ${a.ficticio ? '<span class="chip ficticio">ficticio</span>' : ''}</span></div>
+      ${a.obs ? `<p class="small">${br(a.obs)}</p>` : ''}</div>
+    ${FICHA_EXTRA.map(fn => fn(a)).join('')}
+    <div class="card" style="overflow-x:auto"><h2>Asistencia y actitud por materia</h2>
+      <table class="tabla"><thead><tr><th>Materia</th><th>F</th><th>R</th><th>J</th><th>👍</th><th>👎</th><th>📕</th><th>🎒</th></tr></thead><tbody>
+      ${cls.map(cl => { const st = statsAlumno(a.id, cl.id); return `<tr><td><span class="punto" style="background:${colorClase(cl)}"></span>${h(M.get('materias', cl.materia)?.nombre)}</td><td class="${st.F ? 'n-f' : ''}">${st.F}</td><td>${st.R}</td><td>${st.J}</td><td>${st['+']}</td><td class="${st['-'] ? 'n-f' : ''}">${st['-']}</td><td>${st.T}</td><td>${st.M}</td></tr>`; }).join('')}
+      </tbody></table></div>
+    <div class="card"><h2>Historial</h2>
+      ${eventos.length ? `<ul class="lista">${eventos.slice(0, 60).map(ev => `<li><span class="small" style="width:92px">${fechaCorta(ev.f)}</span><span class="nom small"><span class="punto" style="background:${colorClase(ev.cl)}"></span>${h(ev.cl.corto || ev.cl.nombre)}</span>
+        ${ev.e ? `<span class="chip est-${ESTADOS[ev.e].cls}">${ESTADOS[ev.e].txt}</span>` : ''}${ev.ms.map(m => `<span title="${MARCAS[m].txt}">${MARCAS[m].ico}</span>`).join('')}</li>`).join('')}</ul>` : '<div class="vacio">Sin faltas ni anotaciones.</div>'}
+    </div>`;
+}
+// Las fases siguientes (notas, tutoría) añaden bloques a la ficha aquí.
+const FICHA_EXTRA = [];
 
 // ======================================================================
 // Vista: GRUPOS
@@ -396,7 +528,7 @@ function vGrupo(id) {
         ${al.length ? '' : `<button class="btn mini sec no" data-act="ficticio" data-grupo="${g.id}">🧪 Alumnado ficticio</button>`}
       </div>
       ${al.length ? `<ul class="lista">${al.map((a, i) => `<li><span class="num">${i + 1}</span>
-        <span class="nom">${h(a.apellidos)}${a.apellidos ? ', ' : ''}${h(a.nombre)}</span>
+        <span class="nom enlace" data-href="alumno/${encodeURIComponent(a.id)}">${h(nombreAl(a))}</span>
         ${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}${a.ficticio ? '<span class="chip ficticio">ficticio</span>' : ''}
         <button class="icono" data-act="alumno" data-grupo="${g.id}" data-id="${a.id}" title="Editar">✏️</button></li>`).join('')}</ul>`
         : '<div class="vacio">Sin alumnado. Añádelo uno a uno, pega la lista, o usa alumnado ficticio para probar.</div>'}
@@ -502,26 +634,50 @@ const ACCIONES = {
   },
   tab({ t }) { tabClase = t; router(); },
 
+  asis(ds) {
+    const c = $('.lista-asis').dataset;
+    guardarSesionLista(c, s => { if (s.asis[ds.al] === ds.k) delete s.asis[ds.al]; else s.asis[ds.al] = ds.k; });
+  },
+  marca(ds) {
+    const c = $('.lista-asis').dataset;
+    guardarSesionLista(c, s => {
+      const l = new Set(s.marcas[ds.al] || []);
+      l.has(ds.k) ? l.delete(ds.k) : l.add(ds.k);
+      if (l.size) s.marcas[ds.al] = [...l]; else delete s.marcas[ds.al];
+    });
+  },
+  todosPresentes(ds) { guardarSesionLista(ds, s => { s.asis = {}; }); toast('Todos presentes.'); },
+
   async sesion({ clase, fecha, franja, id }) {
     const cl = M.get('clases', clase);
-    let s = id ? M.get('sesiones', id) : M.all('sesiones', x => x.clase === clase && x.fecha === fecha && String(x.franja ?? '') === String(franja ?? ''))[0];
+    let s = id ? M.get('sesiones', id) : buscarSesion(clase, fecha, franja);
     const prev = ultimaSesion(clase, fecha, franja || 99);
+    const tarea = s?.tareaId ? M.get('tareas', s.tareaId) : null;
+    const proxima = siguienteClase(clase, fecha);
     const r = await modal(`<h2>${h(cl?.nombre)}</h2>
       <p class="muted small">${fechaLarga(M.deIso(fecha))}${franja ? ' · ' + (franjaInfo(franja)?.inicio || '') : ''}</p>
       ${prev?.pendiente && !s ? `<div class="aviso info small">Pendiente de la última vez: ${br(prev.pendiente)}</div>` : ''}
       ${!franja ? `<label class="campo">Fecha</label><input type="date" name="fecha" value="${fecha}" required>` : ''}
       <label class="campo">Qué se ha dado ${dictarBtn('hecho')}</label><textarea name="hecho" placeholder="Contenidos, actividades, tareas mandadas…">${h(s?.hecho)}</textarea>
       <label class="campo">Pendiente para la próxima ${dictarBtn('pendiente')}</label><textarea name="pendiente" placeholder="Lo que falta por dar, tareas que revisar…">${h(s?.pendiente)}</textarea>
+      <label class="campo">📌 Tarea mandada ${dictarBtn('tarea')}</label><textarea name="tarea" style="min-height:56px" placeholder="Ejercicios, lectura, trabajo… (opcional)">${h(tarea?.texto)}</textarea>
+      <div class="fila"><label class="campo no" style="margin:6px 0">Para el día</label><input type="date" name="entrega" value="${h(tarea?.entrega || proxima || '')}"></div>
       <label class="campo">Observaciones ${dictarBtn('obs')}</label><textarea name="obs" placeholder="Incidencias, clima del aula…">${h(s?.obs)}</textarea>
       ${botonesModal('Guardar', s ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
     if (!r) return;
-    if (r._accion === 'borrar') { if (confirm('¿Borrar esta sesión?')) { M.borrar('sesiones', s.id); toast('Sesión borrada.'); } return router(); }
+    if (r._accion === 'borrar') { if (confirm('¿Borrar esta sesión (también su lista)?')) { if (s.tareaId) M.borrar('tareas', s.tareaId); M.borrar('sesiones', s.id); toast('Sesión borrada.'); } return pintar(); }
     const f = r.fecha || fecha;
     let fr = franja;
     if (!fr) { const dia = M.DIAS[M.deIso(f).getDay()]; fr = M.all('horario', x => x.curso === cursoId && x.dia === dia && x.clase === clase)[0]?.franja ?? ''; }
-    if (!s && !id) s = M.all('sesiones', x => x.clase === clase && x.fecha === f && String(x.franja ?? '') === String(fr))[0];
-    M.put('sesiones', { ...(s || {}), clase, fecha: f, franja: fr, hecho: r.hecho.trim(), pendiente: r.pendiente.trim(), obs: r.obs.trim() });
-    toast('Sesión guardada.'); router();
+    if (!s && !id) s = buscarSesion(clase, f, fr);
+    const ses = { ...(s || {}), clase, fecha: f, franja: fr, hecho: r.hecho.trim(), pendiente: r.pendiente.trim(), obs: r.obs.trim() };
+    if (!ses.id) ses.id = M.uid();
+    if (r.tarea.trim()) {
+      const t = M.put('tareas', { ...(tarea || {}), clase, sesion: ses.id, texto: r.tarea.trim(), mandada: f, entrega: r.entrega || f }, { silencioso: true });
+      ses.tareaId = t.id;
+    } else if (tarea) { M.borrar('tareas', tarea.id); delete ses.tareaId; }
+    M.put('sesiones', ses);
+    toast('Sesión guardada.'); pintar();
   },
 
   async nota({ fecha, franja, tipo, nombre }) {
