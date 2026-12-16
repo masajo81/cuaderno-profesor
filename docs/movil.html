@@ -148,16 +148,20 @@ $('#btnSave').onclick = async () => {
   step('save', 'Guardar en OneDrive desde el móvil');
   try {
     const txt = await kvGet('datos') || await encrypt({ origen:'móvil' }, PASS);
-    const name = 'prueba_movil.cuaderno';
-    const file = new File([txt], name, { type:'application/octet-stream' });
-    if (navigator.canShare && navigator.canShare({ files:[file] })) {
+    // Chrome Android solo comparte tipos conocidos: se usa texto plano (.txt). El contenido sigue cifrado.
+    const name = 'prueba_movil.txt';
+    const file = new File([txt], name, { type:'text/plain' });
+    const descargar = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); };
+    try {
+      if (!(navigator.canShare && navigator.canShare({ files:[file] }))) throw Object.assign(new Error('no-share'), { name:'NotAllowedError' });
       await navigator.share({ files:[file], title:name });
-      done('save', true, 'Enviado. Comprueba en el PC que aparece datos/prueba_movil.cuaderno.');
-    } else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
-      done('save', true, 'Descargado. Muévelo a OneDrive › … › datos con la app de Archivos.', true);
+      done('save', true, 'Enviado. Comprueba en el PC que aparece datos/prueba_movil.txt.');
+    } catch (e) {
+      if (e.name === 'AbortError') { done('save', false, 'Cancelado.'); return; }
+      descargar();
+      done('save', true, `Compartir no permitido (${e.message}). Plan B: se ha descargado en «Descargas»; súbelo a OneDrive › datos desde la app de OneDrive.`, true);
     }
-  } catch (e) { done('save', false, e.name === 'AbortError' ? 'Cancelado.' : e.message); }
+  } catch (e) { done('save', false, e.message); }
 };
 
 // ---------- 4 · instalar ----------
