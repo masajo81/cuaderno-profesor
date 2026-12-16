@@ -1,11 +1,11 @@
 {
-  "name": "Cuaderno del profesor · Prueba",
+  "name": "Cuaderno del profesor",
   "short_name": "Cuaderno",
-  "start_url": "movil.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6f9",
-  "theme_color": "#1f5fa8",
+  "background_color": "#142338",
+  "theme_color": "#142338",
   "lang": "es",
   "icons": [
     { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }

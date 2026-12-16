@@ -1,10 +1,12 @@
-// Service worker de prueba: guarda la página para que funcione sin conexión.
-const CACHE = 'cuaderno-f0-v2';
-const FILES = ['movil.html', 'manifest.webmanifest', 'icono.svg'];
+// Service worker: la app funciona sin conexión. Primero red (para recibir actualizaciones), si falla, caché.
+const CACHE = 'cuaderno-v0.1.0';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/crypto.js', 'js/db.js', 'js/model.js', 'js/storage.js', 'js/horario.js', 'manifest.webmanifest', 'icono.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
-    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
 });

@@ -1,0 +1,663 @@
+import * as C from './crypto.js';
+import * as M from './model.js';
+import * as ST from './storage.js';
+import { importarHorario, alumnadoFicticio } from './horario.js';
+import { kvGet, kvSet } from './db.js';
+
+const VERSION = '0.1 · Fase 1';
+const $ = (s, el = document) => el.querySelector(s);
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const br = s => h(s).replace(/\n/g, '<br>');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const fechaLarga = d => cap(d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }));
+const fechaCorta = s => M.deIso(s).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+const horaMin = d => d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let cursoId = null;
+let fechaVista = new Date();
+let ajustes = { bloqueoMin: 10 };
+let tabClase = 'diario';
+
+// ======================================================================
+// Utilidades de interfaz
+// ======================================================================
+function toast(msg, ms = 2600) {
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+// Abre un formulario modal. Devuelve los campos (objeto) o null si se cancela.
+function modal(html, { onOpen } = {}) {
+  const dlg = $('#modal'), form = $('#modal-form');
+  form.innerHTML = html;
+  dlg.returnValue = '';
+  return new Promise(res => {
+    dlg.onclose = () => {
+      const v = dlg.returnValue;
+      if (!v || v === 'cancel') return res(null);
+      const datos = Object.fromEntries(new FormData(form));
+      form.querySelectorAll('input[type=checkbox]').forEach(c => { datos[c.name] = c.checked; });
+      datos._accion = v;
+      res(datos);
+    };
+    dlg.showModal();
+    activarDictado(form);
+    onOpen?.(form);
+  });
+}
+const botonesModal = (ok = 'Guardar', extra = '') =>
+  `<div class="acciones">${extra}<button class="btn sec" value="cancel" formnovalidate>Cancelar</button><button class="btn" value="ok">${ok}</button></div>`;
+const dictarBtn = campo => SR ? `<button type="button" class="dictar" data-dictar="${campo}">🎤 Dictar</button>` : '';
+
+function activarDictado(root) {
+  root.querySelectorAll('[data-dictar]').forEach(b => b.onclick = () => {
+    const ta = root.querySelector(`[name="${b.dataset.dictar}"]`);
+    if (b.rec) { b.rec.stop(); return; }
+    const rec = new SR(); rec.lang = 'es-ES'; rec.interimResults = false; rec.continuous = false;
+    b.rec = rec; b.classList.add('on'); b.textContent = '⏺ Escuchando…';
+    rec.onresult = e => { const t = [...e.results].map(r => r[0].transcript).join(' '); ta.value = (ta.value ? ta.value.trimEnd() + ' ' : '') + t; };
+    rec.onend = () => { b.rec = null; b.classList.remove('on'); b.textContent = '🎤 Dictar'; };
+    rec.onerror = () => toast('No se pudo usar el micrófono.');
+    rec.start();
+  });
+}
+
+function elegirArchivo(accept = '') {
+  return new Promise(res => {
+    const inp = $('#file-in'); inp.value = ''; inp.accept = accept;
+    inp.onchange = () => res(inp.files[0] || null);
+    inp.click();
+  });
+}
+
+async function pedirPass(nombre) {
+  const r = await modal(`<h2>Otra contraseña</h2>
+    <p class="muted small">El archivo <b>${h(nombre)}</b> se guardó con una contraseña distinta (quizá la cambiaste en otro dispositivo). Escríbela para incorporar sus datos.</p>
+    <label class="campo">Contraseña de ese archivo</label><input type="password" name="p" required autocomplete="current-password">
+    ${botonesModal('Abrir')}`);
+  return r?.p || null;
+}
+
+// ======================================================================
+// Bloqueo, bienvenida y entrada
+// ======================================================================
+async function pantallaBloqueo(msg = '') {
+  C.clearPassword(); M.reset();
+  $('#app').classList.add('hidden'); $('#bloqueo').classList.remove('hidden');
+  if (await ST.hayDatosLocales()) formEntrar(msg); else formBienvenida();
+}
+
+function formEntrar(msg) {
+  $('#bloqueo-sub').textContent = msg || 'Introduce tu contraseña para abrir el cuaderno.';
+  $('#bloqueo-cuerpo').innerHTML = `
+    <form id="f-entrar">
+      <label class="campo">Contraseña</label>
+      <input type="password" name="p" required autocomplete="current-password" autofocus>
+      <div class="err" id="err"></div>
+      <button class="btn ancho">Abrir</button>
+    </form>`;
+  $('#f-entrar').onsubmit = async e => {
+    e.preventDefault();
+    const p = e.target.p.value, btn = e.target.querySelector('button');
+    btn.disabled = true; btn.textContent = 'Abriendo…';
+    try { M.cargar(await ST.leerLocal(p)); C.setPassword(p); await entrar(); }
+    catch (err) { $('#err').textContent = err.message === 'contraseña' ? 'Contraseña incorrecta.' : err.message; btn.disabled = false; btn.textContent = 'Abrir'; }
+  };
+}
+
+function formBienvenida() {
+  $('#bloqueo-sub').textContent = 'Bienvenido. Elige cómo empezar en este dispositivo.';
+  const otro = ST.esPC
+    ? `<button class="btn sec ancho" id="b-otro">📂 Conectar carpeta de OneDrive</button>`
+    : `<button class="btn sec ancho" id="b-otro">📂 Abrir cuaderno.txt de OneDrive</button>`;
+  $('#bloqueo-cuerpo').innerHTML = `
+    <form id="f-nuevo">
+      <label class="campo">Contraseña del cuaderno</label>
+      <input type="password" name="p1" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+      <label class="campo">Repítela</label>
+      <input type="password" name="p2" required minlength="8" autocomplete="new-password">
+      <p class="muted small">⚠️ Cifra todos los datos. <b>Si la olvidas no se pueden recuperar.</b> Usa la misma en el PC y en el móvil.</p>
+      <div class="err" id="err"></div>
+      <button class="btn ancho" value="nuevo">Empezar de cero</button>
+      <div class="sep">— ¿Ya usas el cuaderno en otro dispositivo? —</div>
+      ${otro}
+      <p class="muted small">Escribe arriba tu contraseña de siempre y pulsa este botón.</p>
+    </form>`;
+  const f = $('#f-nuevo');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (f.p1.value !== f.p2.value) { $('#err').textContent = 'Las contraseñas no coinciden.'; return; }
+    C.setPassword(f.p1.value); M.reset(); await entrar();
+  };
+  $('#b-otro').onclick = async () => {
+    const p = f.p1.value;
+    if (p.length < 8) { $('#err').textContent = 'Escribe primero tu contraseña (arriba).'; return; }
+    C.setPassword(p); M.reset();
+    try {
+      if (ST.esPC) {
+        if (!(await ST.elegirCarpeta())) return;
+        const n = await ST.traerDeCarpeta();
+        if (!n) { $('#err').textContent = 'En esa carpeta no hay datos del cuaderno (datos/cuaderno.txt).'; return; }
+      } else {
+        const file = await elegirArchivo(); if (!file) return;
+        const r = await ST.importarArchivo(file, async () => null);
+        if (!r) { $('#err').textContent = 'Contraseña incorrecta para ese archivo.'; return; }
+        await ST.marcarEnviado();
+      }
+      await entrar();
+    } catch (err) { C.clearPassword(); $('#err').textContent = err.message === 'contraseña' ? 'Contraseña incorrecta para ese archivo.' : err.message; }
+  };
+}
+
+async function entrar() {
+  $('#bloqueo').classList.add('hidden'); $('#app').classList.remove('hidden');
+  cursoId = (await kvGet('cursoActivo')) || M.cursoDeFecha();
+  if (!M.get('cursos', cursoId)) { const c = M.all('cursos').sort((a, b) => b.id.localeCompare(a.id))[0]; if (c) cursoId = c.id; }
+  if (ST.esPC && ST.estado.permiso === 'granted') await traerPC(false);
+  await ST.guardarAhora();
+  ultimaActividad = Date.now();
+  router();
+}
+
+async function traerPC(avisar = true) {
+  try {
+    const n = await ST.traerDeCarpeta(pedirPass);
+    if (n) { await ST.guardarAhora(); router(); }
+    if (avisar || n) toast(n ? `Incorporados ${n} cambios desde OneDrive.` : 'Todo al día.');
+  } catch (e) { toast('No se pudo leer OneDrive: ' + e.message, 5000); }
+}
+
+// ---------- bloqueo automático ----------
+let ultimaActividad = Date.now(), ocultoDesde = null;
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { ultimaActividad = Date.now(); }, { passive: true }));
+setInterval(() => { if (C.unlocked() && Date.now() - ultimaActividad > ajustes.bloqueoMin * 60000) bloquear('Bloqueado por inactividad.'); }, 20000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { ocultoDesde = Date.now(); if (C.unlocked() && ST.hayPendiente()) ST.guardarAhora(); }
+  else if (ocultoDesde && C.unlocked() && Date.now() - ocultoDesde > ajustes.bloqueoMin * 60000) bloquear('Bloqueado por inactividad.');
+});
+addEventListener('pagehide', () => { if (C.unlocked() && ST.hayPendiente()) ST.guardarAhora(); });
+async function bloquear(msg) { if (ST.hayPendiente()) await ST.guardarAhora(); $('#modal').open && $('#modal').close(); pantallaBloqueo(msg); }
+
+// ======================================================================
+// Estado de guardado (pastilla de la cabecera)
+// ======================================================================
+function infoEstado() {
+  const e = ST.estado;
+  if (e.error) return { cls: 'ko', txt: '✕ Error al guardar', ir: 'ajustes' };
+  if (ST.esPC) {
+    if (e.permiso === 'sin-carpeta') return { cls: 'warn', txt: '⚠ OneDrive sin conectar', ir: 'ajustes' };
+    if (e.permiso !== 'granted') return { cls: 'warn', txt: '⚠ Reconectar OneDrive', ir: 'reconectar' };
+    return { cls: 'ok', txt: `✓ OneDrive ${e.ultimoGuardado ? horaMin(e.ultimoGuardado) : ''}`, ir: 'ajustes' };
+  }
+  if (e.pendienteEnviar) return { cls: 'warn', txt: '↑ Cambios sin enviar', ir: 'ajustes' };
+  return { cls: 'ok', txt: '✓ Guardado en el móvil', ir: 'ajustes' };
+}
+function pintarEstado() {
+  const b = $('#estado'); if (!b) return;
+  const i = infoEstado(); b.className = i.cls; b.textContent = i.txt; b.dataset.ir = i.ir;
+}
+ST.onEstado(pintarEstado);
+M.onChange(() => { ST.programarGuardado(); });
+
+const cabecera = (titulo, extra = '', atras = '') => `
+  <div class="cabecera">
+    ${atras ? `<a class="icono" href="${atras}" title="Volver">←</a>` : ''}
+    <h1>${titulo}</h1>
+    <div class="der">${extra}<button id="estado"></button></div>
+  </div>`;
+
+// ======================================================================
+// Router
+// ======================================================================
+const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes };
+function router() {
+  if (!C.unlocked()) return;
+  const [v, id] = (location.hash.slice(1) || 'hoy').split('/');
+  const fn = VISTAS[v] || vHoy;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v || (a.dataset.v + 's' === v) || (v === 'clase' && a.dataset.v === 'clases') || (v === 'grupo' && a.dataset.v === 'grupos')));
+  $('#vista').innerHTML = fn(decodeURIComponent(id || ''));
+  pintarEstado();
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', router);
+
+// Acciones por delegación (data-act)
+$('#vista').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act], #estado, [data-href]');
+  if (!b) return;
+  if (b.id === 'estado') { if (b.dataset.ir === 'reconectar') { if (await ST.reconectar()) { await traerPC(false); await ST.guardarAhora(); } router(); } else location.hash = 'ajustes'; return; }
+  if (b.dataset.href) { location.hash = b.dataset.href; return; }
+  const fn = ACCIONES[b.dataset.act];
+  if (fn) await fn(b.dataset, b);
+});
+
+// ======================================================================
+// Datos derivados
+// ======================================================================
+const curso = () => M.get('cursos', cursoId);
+const clasesCurso = () => M.all('clases', c => c.curso === cursoId).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+const gruposCurso = () => M.all('grupos', g => g.curso === cursoId).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+const alumnosDe = gid => M.all('alumnos', a => a.grupo === gid).sort((a, b) => (a.apellidos + a.nombre).localeCompare(b.apellidos + b.nombre, 'es'));
+const colorClase = cl => M.get('materias', cl?.materia)?.color || '#9aa5b5';
+const sesionesDe = cid => M.all('sesiones', s => s.clase === cid).sort((a, b) => (b.fecha + String(b.franja).padStart(2, '0')).localeCompare(a.fecha + String(a.franja).padStart(2, '0')));
+function ultimaSesion(cid, fecha, franja) {
+  return sesionesDe(cid).find(s => (s.fecha < fecha || (s.fecha === fecha && Number(s.franja) < Number(franja))) && (s.hecho || s.pendiente));
+}
+const franjaInfo = n => curso()?.franjas?.find(f => String(f.n) === String(n));
+
+// ======================================================================
+// Vista: HOY
+// ======================================================================
+function avisos() {
+  const out = [], e = ST.estado;
+  if (ST.esPC && e.permiso === 'sin-carpeta') out.push(`<div class="aviso"><span>💾 Conecta la carpeta de OneDrive para guardar ahí tus datos y las copias automáticas.</span><button class="btn mini" data-act="conectar">Conectar</button></div>`);
+  if (ST.esPC && e.permiso === 'prompt') out.push(`<div class="aviso"><span>🔐 Edge pide confirmar el acceso a la carpeta de OneDrive.</span><button class="btn mini" data-act="reconectar">Permitir</button></div>`);
+  if (!ST.esPC && e.pendienteEnviar) out.push(`<div class="aviso"><span>↑ Tienes cambios sin enviar a OneDrive. Comprueba que la app OneDrive tiene activa la cuenta de <b>Educacyl</b>.</span><button class="btn mini" data-act="enviar">Enviar</button></div>`);
+  if (e.error) out.push(`<div class="aviso ko"><span>✕ ${h(e.error)}</span></div>`);
+  const sinAl = gruposCurso().filter(g => !alumnosDe(g.id).length);
+  if (curso() && sinAl.length) out.push(`<div class="aviso info"><span>👥 ${sinAl.length === 1 ? 'Un grupo no tiene' : sinAl.length + ' grupos no tienen'} alumnado: ${sinAl.map(g => h(g.nombre)).join(', ')}.</span><button class="btn mini sec" data-href="grupos">Ver grupos</button></div>`);
+  return out.join('');
+}
+
+function vSinHorario() {
+  return cabecera('Empezar') + avisos() + `
+    <div class="card">
+      <h2>Configura el curso ${h(cursoId)}</h2>
+      <p class="muted">Carga tu horario: crea automáticamente tus materias, grupos y clases.</p>
+      <div class="fila" style="flex-wrap:wrap">
+        ${ST.esPC && ST.estado.permiso === 'granted' ? `<button class="btn" data-act="horarioCarpeta">📂 Cargar horario de la carpeta (config/)</button>` : ''}
+        <button class="btn sec" data-act="horarioArchivo">📄 Importar archivo de horario</button>
+        ${!ST.esPC ? `<button class="btn sec" data-act="traerMovil">⬇ Traer datos del PC (OneDrive)</button>` : ''}
+      </div>
+    </div>`;
+}
+
+function vHoy() {
+  if (!curso()) return vSinHorario();
+  const d = fechaVista, f = M.iso(d), dia = M.DIAS[d.getDay()];
+  const esHoy = f === M.iso(new Date());
+  const ahora = horaMin(new Date());
+  const entradas = M.all('horario', x => x.curso === cursoId && x.dia === dia).sort((a, b) => a.franja - b.franja);
+  const nav = `<div class="dia-nav"><button class="icono" data-act="dia" data-d="-1" title="Día anterior">◀</button>
+    ${esHoy ? '' : '<button class="btn mini sec" data-act="dia" data-d="0">Hoy</button>'}
+    <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
+  let html = cabecera(fechaLarga(d), nav) + avisos();
+  if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;
+
+  let siguienteMarcada = false;
+  const ultimaFranja = entradas[entradas.length - 1].franja;
+  for (const fr of curso().franjas) {
+    if (fr.n === 'recreo') { if (entradas.some(e => e.franja < 4) && entradas.some(e => e.franja >= 4)) html += `<div class="franja"><div></div><div class="recreo">Recreo · ${fr.inicio}</div></div>`; continue; }
+    if (fr.n > ultimaFranja) break;
+    const e = entradas.find(x => x.franja === fr.n);
+    if (!e) continue;
+    let marca = '';
+    if (esHoy && ahora >= fr.inicio && ahora < fr.fin) marca = 'ahora';
+    else if (esHoy && ahora < fr.inicio && !siguienteMarcada) { marca = 'siguiente'; siguienteMarcada = true; }
+    html += `<div class="franja"><div class="hora"><b>${fr.inicio}</b>${fr.fin}</div>${e.tipo === 'clase' ? tarjetaClase(e, fr, f, marca) : tarjetaOtra(e, fr, f, marca)}</div>`;
+  }
+  return html;
+}
+
+function tarjetaClase(e, fr, f, marca) {
+  const cl = M.get('clases', e.clase); if (!cl) return '<div class="sesion">Clase no encontrada</div>';
+  const hoy = M.all('sesiones', s => s.clase === cl.id && s.fecha === f && String(s.franja) === String(fr.n))[0];
+  const prev = ultimaSesion(cl.id, f, fr.n);
+  const nAl = cl.grupos.reduce((n, g) => n + alumnosDe(g).length, 0);
+  return `<div class="sesion ${marca === 'ahora' ? 'ahora' : ''}" style="--c:${colorClase(cl)}">
+    <div class="tit">
+      <h3>${h(cl.nombre)}</h3><span class="chip">${h(e.aula || cl.aula)}</span><span class="chip">${nAl} al.</span>
+      ${marca === 'ahora' ? '<span class="badge-ahora">AHORA</span>' : marca === 'siguiente' ? '<span class="chip">Siguiente</span>' : ''}
+      <div class="der"><button class="btn mini ${hoy ? 'sec' : ''}" data-act="sesion" data-clase="${cl.id}" data-fecha="${f}" data-franja="${fr.n}">${hoy ? '✏️ Editar' : '✏️ Anotar'}</button>
+      <button class="icono" data-href="clase/${encodeURIComponent(cl.id)}" title="Abrir clase">›</button></div>
+    </div>
+    <div class="recuerdo">
+      ${prev ? `${prev.hecho ? `<div><b>La última vez (${fechaCorta(prev.fecha)}):</b> ${br(prev.hecho)}</div>` : ''}${prev.pendiente ? `<div class="pend"><b>Pendiente:</b> ${br(prev.pendiente)}</div>` : ''}`
+             : '<div class="muted">Aún no hay sesiones anotadas en esta clase.</div>'}
+      ${hoy?.hecho ? `<div class="hecho-hoy"><b>Hoy:</b> ${br(hoy.hecho)}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function tarjetaOtra(e, fr, f) {
+  const nota = M.all('notas', n => n.fecha === f && String(n.franja) === String(fr.n))[0];
+  return `<div class="sesion otra">
+    <div class="tit"><h3>${e.otra === 'GUARDIA' ? '🛡️' : '🗣️'} ${h(e.nombre)}</h3>
+      <div class="der"><button class="btn mini sec" data-act="nota" data-fecha="${f}" data-franja="${fr.n}" data-tipo="${h(e.otra)}" data-nombre="${h(e.nombre)}">📝 ${nota ? 'Editar nota' : 'Nota'}</button></div></div>
+    ${nota?.texto ? `<div class="recuerdo"><div>${br(nota.texto)}</div></div>` : ''}
+  </div>`;
+}
+
+// ======================================================================
+// Vista: CLASES
+// ======================================================================
+function vClases() {
+  if (!curso()) return vSinHorario();
+  const cs = clasesCurso();
+  return cabecera('Mis clases') + `<div class="rejilla">${cs.map(cl => {
+    const m = M.get('materias', cl.materia), ses = sesionesDe(cl.id), nAl = cl.grupos.reduce((n, g) => n + alumnosDe(g).length, 0);
+    return `<div class="card clase-card" style="--c:${colorClase(cl)}" data-href="clase/${encodeURIComponent(cl.id)}">
+      <h3>${h(cl.nombre)}</h3>
+      <div class="muted small">${h(m?.etapa)} · ${h(m?.horas)} h/semana · Decreto ${h(m?.decreto)}</div>
+      <div class="fila small" style="margin-top:10px"><span>👥 ${nAl} alumnos</span><span>📝 ${ses.length} sesiones</span></div>
+      <div class="muted small" style="margin-top:6px">${ses[0] ? 'Última: ' + fechaCorta(ses[0].fecha) : 'Sin sesiones aún'}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function vClase(id) {
+  const cl = M.get('clases', id); if (!cl) return cabecera('Clase no encontrada', '', '#clases');
+  const tabs = `<div class="tabs"><button data-act="tab" data-t="diario" class="${tabClase === 'diario' ? 'on' : ''}">📝 Diario</button><button data-act="tab" data-t="alumnado" class="${tabClase === 'alumnado' ? 'on' : ''}">👥 Alumnado</button></div>`;
+  let cuerpo = '';
+  if (tabClase === 'diario') {
+    const ses = sesionesDe(cl.id);
+    cuerpo = `<div class="card"><div class="fila"><h2>Diario de clase</h2><button class="btn mini no" data-act="sesion" data-clase="${cl.id}" data-fecha="${M.iso(new Date())}" data-franja="">+ Anotar sesión</button></div>
+      ${ses.length ? ses.map(s => `<div class="diario-item">
+        <div class="fila"><span class="fecha">${fechaCorta(s.fecha)}${s.franja ? ' · ' + (franjaInfo(s.franja)?.inicio || '') : ''}</span>
+        <button class="icono no" data-act="sesion" data-clase="${cl.id}" data-fecha="${s.fecha}" data-franja="${s.franja ?? ''}" data-id="${s.id}" title="Editar">✏️</button></div>
+        ${s.hecho ? `<div><b>Dado:</b> ${br(s.hecho)}</div>` : ''}
+        ${s.pendiente ? `<div><b>Pendiente:</b> ${br(s.pendiente)}</div>` : ''}
+        ${s.obs ? `<div class="muted"><b>Observaciones:</b> ${br(s.obs)}</div>` : ''}
+      </div>`).join('') : '<div class="vacio">Todavía no hay sesiones anotadas.</div>'}</div>`;
+  } else {
+    const varios = cl.grupos.length > 1;
+    const al = cl.grupos.flatMap(g => alumnosDe(g).map(a => ({ ...a, g: M.get('grupos', g)?.nombre }))).sort((a, b) => (a.apellidos + a.nombre).localeCompare(b.apellidos + b.nombre, 'es'));
+    cuerpo = `<div class="card"><div class="fila"><h2>Alumnado (${al.length})</h2>${cl.grupos.map(g => `<button class="btn mini sec no" data-href="grupo/${encodeURIComponent(g)}">Editar ${h(M.get('grupos', g)?.nombre)}</button>`).join('')}</div>
+      ${al.length ? `<ul class="lista">${al.map((a, i) => `<li><span class="num">${i + 1}</span><span class="nom">${h(a.apellidos)}${a.apellidos ? ', ' : ''}${h(a.nombre)}</span>${varios ? `<span class="chip">${h(a.g)}</span>` : ''}${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}</li>`).join('')}</ul>` : '<div class="vacio">Sin alumnado. Añádelo desde el grupo.</div>'}</div>`;
+  }
+  return cabecera(h(cl.nombre), '', '#clases') + tabs + cuerpo;
+}
+
+// ======================================================================
+// Vista: GRUPOS
+// ======================================================================
+function vGrupos() {
+  if (!curso()) return vSinHorario();
+  return cabecera('Grupos') + `<div class="rejilla">${gruposCurso().map(g => {
+    const n = alumnosDe(g.id).length, cls = clasesCurso().filter(c => c.grupos.includes(g.id));
+    return `<div class="card clase-card" data-href="grupo/${encodeURIComponent(g.id)}">
+      <h3>${h(g.nombre)} ${g.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''}</h3>
+      <div class="small">👥 ${n} alumnos</div>
+      <div class="muted small" style="margin-top:6px">${cls.map(c => h(M.get('materias', c.materia)?.nombre)).join(' · ')}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function vGrupo(id) {
+  const g = M.get('grupos', id); if (!g) return cabecera('Grupo no encontrado', '', '#grupos');
+  const al = alumnosDe(g.id);
+  const extra = `<button class="btn mini sec" data-act="tutoria" data-id="${g.id}">${g.tutoria ? '★ Soy tutor' : '☆ Marcar tutoría'}</button>`;
+  return cabecera(`${h(g.nombre)} ${g.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''}`, extra, '#grupos') + `
+    <div class="card">
+      <div class="fila" style="flex-wrap:wrap"><h2>Alumnado (${al.length})</h2>
+        <button class="btn mini no" data-act="alumno" data-grupo="${g.id}">+ Añadir</button>
+        <button class="btn mini sec no" data-act="pegar" data-grupo="${g.id}">📋 Pegar lista</button>
+        ${al.length ? '' : `<button class="btn mini sec no" data-act="ficticio" data-grupo="${g.id}">🧪 Alumnado ficticio</button>`}
+      </div>
+      ${al.length ? `<ul class="lista">${al.map((a, i) => `<li><span class="num">${i + 1}</span>
+        <span class="nom">${h(a.apellidos)}${a.apellidos ? ', ' : ''}${h(a.nombre)}</span>
+        ${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}${a.ficticio ? '<span class="chip ficticio">ficticio</span>' : ''}
+        <button class="icono" data-act="alumno" data-grupo="${g.id}" data-id="${a.id}" title="Editar">✏️</button></li>`).join('')}</ul>`
+        : '<div class="vacio">Sin alumnado. Añádelo uno a uno, pega la lista, o usa alumnado ficticio para probar.</div>'}
+      ${al.some(a => a.ficticio) ? `<button class="btn mini peligro" data-act="borrarFicticio" data-grupo="${g.id}">Borrar alumnado ficticio</button>` : ''}
+    </div>`;
+}
+
+// ======================================================================
+// Vista: HORARIO
+// ======================================================================
+function vHorario() {
+  if (!curso()) return vSinHorario();
+  const dias = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'];
+  const hor = M.all('horario', x => x.curso === cursoId);
+  let filas = '';
+  for (const fr of curso().franjas) {
+    if (fr.n === 'recreo') { filas += `<tr><td class="h">${fr.inicio}</td><td colspan="5" class="ot" style="height:auto;text-align:center">Recreo</td></tr>`; continue; }
+    if (!hor.some(e => e.franja === fr.n) && fr.n > 6) continue;
+    filas += `<tr><td class="h">${fr.inicio}</td>${dias.map(d => {
+      const e = hor.find(x => x.dia === d && x.franja === fr.n);
+      if (!e) return '<td class="vacia"></td>';
+      if (e.tipo === 'otra') return `<td class="ot">${h(e.nombre)}</td>`;
+      const cl = M.get('clases', e.clase);
+      return `<td class="cl" style="--c:${colorClase(cl)}">${h(cl?.corto || cl?.nombre)}<span class="aula">${h(e.aula)}</span></td>`;
+    }).join('')}</tr>`;
+  }
+  const leyenda = M.all('materias', m => m.curso === cursoId).map(m => `<span class="chip" style="background:${m.color};color:#fff">${h(m.nombre)}</span>`).join(' ');
+  return cabecera(`Horario ${h(cursoId)}`) + `<div class="card" style="overflow-x:auto">
+    <table class="semana"><thead><tr><th class="h"></th>${dias.map(d => `<th>${M.DIAS_TXT[d]}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>
+    <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">${leyenda}</div></div>`;
+}
+
+// ======================================================================
+// Vista: AJUSTES
+// ======================================================================
+function vAjustes() {
+  const e = ST.estado;
+  const cursos = M.all('cursos').map(c => c.id);
+  if (!cursos.includes(cursoId)) cursos.push(cursoId);
+  const pc = `
+    <div class="card"><h2>💾 Guardado en OneDrive (PC)</h2>
+      <p class="small">${e.carpeta ? `Carpeta: <b>${h(e.carpeta.name)}</b> · ${e.permiso === 'granted' ? '✅ conectada' : '⚠️ falta permiso'}` : 'Sin carpeta conectada.'}</p>
+      <p class="muted small">Se guarda automáticamente al hacer cambios. Cada media hora (y al abrir) se crea una copia con fecha en <b>copias/</b>; se conservan las 40 últimas. OneDrive guarda además su propio historial de versiones.</p>
+      <div class="fila" style="flex-wrap:wrap">
+        <button class="btn mini no" data-act="conectar">${e.carpeta ? 'Cambiar carpeta' : 'Conectar carpeta'}</button>
+        ${e.carpeta && e.permiso !== 'granted' ? '<button class="btn mini no" data-act="reconectar">Permitir acceso</button>' : ''}
+        ${e.permiso === 'granted' ? `<button class="btn mini sec no" data-act="guardarYa">Guardar y copiar ahora</button>
+        <button class="btn mini sec no" data-act="traerPC">⬇ Traer cambios del móvil</button>
+        <button class="btn mini sec no" data-act="verCopias">🗂 Copias de seguridad</button>` : ''}
+      </div>
+      <div id="copias"></div>
+    </div>`;
+  const movil = `
+    <div class="card"><h2>🔄 Sincronizar con OneDrive (móvil)</h2>
+      <p class="small">${e.pendienteEnviar ? '⚠️ Hay cambios sin enviar.' : '✅ Sin cambios pendientes.'}</p>
+      <p class="muted small">Antes de sincronizar, comprueba que la app <b>OneDrive</b> tiene activa la cuenta de <b>Educacyl</b>. Los archivos van cifrados.</p>
+      <div class="fila" style="flex-wrap:wrap">
+        <button class="btn mini no" data-act="traerMovil">⬇ Traer de OneDrive</button>
+        <button class="btn mini no" data-act="enviar">⬆ Enviar a OneDrive</button>
+        ${e.pendienteEnviar ? '<button class="btn mini sec no" data-act="yaEnviado">Ya lo he subido</button>' : ''}
+      </div>
+      <p class="muted small">Traer: abre <b>datos › cuaderno.txt</b>. Enviar: elige OneDrive y guárdalo en <b>datos</b>.</p>
+    </div>`;
+  return cabecera('Ajustes') + (ST.esPC ? pc : movil) + `
+    <div class="card"><h2>🗓️ Curso y horario</h2>
+      <label class="campo">Curso escolar activo</label>
+      <select data-act="cambiarCurso" id="sel-curso">${cursos.sort().reverse().map(c => `<option ${c === cursoId ? 'selected' : ''}>${h(c)}</option>`).join('')}</select>
+      <div class="fila" style="margin-top:12px;flex-wrap:wrap">
+        ${ST.esPC && e.permiso === 'granted' ? '<button class="btn mini sec no" data-act="horarioCarpeta">📂 Recargar horario de la carpeta</button>' : ''}
+        <button class="btn mini sec no" data-act="horarioArchivo">📄 Importar archivo de horario</button>
+      </div>
+    </div>
+    <div class="card"><h2>🔐 Seguridad</h2>
+      <label class="campo">Bloquear tras</label>
+      <select id="sel-bloqueo">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === ajustes.bloqueoMin ? 'selected' : ''}>${m} minutos sin uso</option>`).join('')}</select>
+      <div class="fila" style="margin-top:12px;flex-wrap:wrap">
+        <button class="btn mini sec no" data-act="cambiarPass">Cambiar contraseña</button>
+        <button class="btn mini sec no" data-act="bloquear">🔒 Bloquear ahora</button>
+      </div>
+    </div>
+    <div class="card"><h2>🧰 Datos</h2>
+      <div class="fila" style="flex-wrap:wrap">
+        <button class="btn mini sec no" data-act="descargar">Descargar copia cifrada</button>
+        <button class="btn mini peligro no" data-act="borrarTodo">Borrar datos de este dispositivo</button>
+      </div>
+      <p class="muted small">Versión ${VERSION}. Los datos solo se guardan en este dispositivo y en tu OneDrive, siempre cifrados.</p>
+    </div>`;
+}
+document.addEventListener('change', async e => {
+  if (e.target.id === 'sel-curso') { cursoId = e.target.value; await kvSet('cursoActivo', cursoId); toast('Curso activo: ' + cursoId); }
+  if (e.target.id === 'sel-bloqueo') { ajustes.bloqueoMin = Number(e.target.value); await kvSet('ajustes', ajustes); toast('Guardado.'); }
+});
+
+// ======================================================================
+// Acciones
+// ======================================================================
+const ACCIONES = {
+  async dia({ d }) {
+    if (d === '0') fechaVista = new Date();
+    else { const paso = Number(d); do { fechaVista = new Date(fechaVista.getFullYear(), fechaVista.getMonth(), fechaVista.getDate() + paso); } while ([0, 6].includes(fechaVista.getDay())); }
+    router();
+  },
+  tab({ t }) { tabClase = t; router(); },
+
+  async sesion({ clase, fecha, franja, id }) {
+    const cl = M.get('clases', clase);
+    let s = id ? M.get('sesiones', id) : M.all('sesiones', x => x.clase === clase && x.fecha === fecha && String(x.franja ?? '') === String(franja ?? ''))[0];
+    const prev = ultimaSesion(clase, fecha, franja || 99);
+    const r = await modal(`<h2>${h(cl?.nombre)}</h2>
+      <p class="muted small">${fechaLarga(M.deIso(fecha))}${franja ? ' · ' + (franjaInfo(franja)?.inicio || '') : ''}</p>
+      ${prev?.pendiente && !s ? `<div class="aviso info small">Pendiente de la última vez: ${br(prev.pendiente)}</div>` : ''}
+      ${!franja ? `<label class="campo">Fecha</label><input type="date" name="fecha" value="${fecha}" required>` : ''}
+      <label class="campo">Qué se ha dado ${dictarBtn('hecho')}</label><textarea name="hecho" placeholder="Contenidos, actividades, tareas mandadas…">${h(s?.hecho)}</textarea>
+      <label class="campo">Pendiente para la próxima ${dictarBtn('pendiente')}</label><textarea name="pendiente" placeholder="Lo que falta por dar, tareas que revisar…">${h(s?.pendiente)}</textarea>
+      <label class="campo">Observaciones ${dictarBtn('obs')}</label><textarea name="obs" placeholder="Incidencias, clima del aula…">${h(s?.obs)}</textarea>
+      ${botonesModal('Guardar', s ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
+    if (!r) return;
+    if (r._accion === 'borrar') { if (confirm('¿Borrar esta sesión?')) { M.borrar('sesiones', s.id); toast('Sesión borrada.'); } return router(); }
+    const f = r.fecha || fecha;
+    let fr = franja;
+    if (!fr) { const dia = M.DIAS[M.deIso(f).getDay()]; fr = M.all('horario', x => x.curso === cursoId && x.dia === dia && x.clase === clase)[0]?.franja ?? ''; }
+    if (!s && !id) s = M.all('sesiones', x => x.clase === clase && x.fecha === f && String(x.franja ?? '') === String(fr))[0];
+    M.put('sesiones', { ...(s || {}), clase, fecha: f, franja: fr, hecho: r.hecho.trim(), pendiente: r.pendiente.trim(), obs: r.obs.trim() });
+    toast('Sesión guardada.'); router();
+  },
+
+  async nota({ fecha, franja, tipo, nombre }) {
+    const n = M.all('notas', x => x.fecha === fecha && String(x.franja) === String(franja))[0];
+    const r = await modal(`<h2>${h(nombre)}</h2><p class="muted small">${fechaLarga(M.deIso(fecha))}</p>
+      <label class="campo">${tipo === 'GUARDIA' ? 'Grupo cubierto, incidencias…' : 'Acuerdos, temas tratados…'} ${dictarBtn('texto')}</label>
+      <textarea name="texto">${h(n?.texto)}</textarea>${botonesModal()}`);
+    if (!r) return;
+    M.put('notas', { ...(n || {}), fecha, franja, tipo, texto: r.texto.trim() }); router();
+  },
+
+  async alumno({ grupo, id }) {
+    const a = id ? M.get('alumnos', id) : null;
+    const r = await modal(`<h2>${a ? 'Editar alumno/a' : 'Nuevo alumno/a'}</h2>
+      <label class="campo">Apellidos</label><input type="text" name="apellidos" value="${h(a?.apellidos)}" required autocomplete="off">
+      <label class="campo">Nombre</label><input type="text" name="nombre" value="${h(a?.nombre)}" required autocomplete="off">
+      <label class="campo"><input type="checkbox" name="neae" ${a?.neae ? 'checked' : ''}> Necesidades específicas de apoyo educativo (NEAE)</label>
+      <label class="campo">Observaciones de aula</label><textarea name="obs" placeholder="Medidas de atención a la diversidad, ubicación en el aula…">${h(a?.obs)}</textarea>
+      ${botonesModal('Guardar', a ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
+    if (!r) return;
+    if (r._accion === 'borrar') { if (confirm(`¿Borrar a ${a.nombre} ${a.apellidos}?`)) M.borrar('alumnos', a.id); return router(); }
+    M.put('alumnos', { ...(a || {}), grupo, apellidos: r.apellidos.trim(), nombre: r.nombre.trim(), neae: r.neae, obs: r.obs.trim(), ficticio: false });
+    router();
+  },
+
+  async pegar({ grupo }) {
+    const r = await modal(`<h2>Pegar lista</h2>
+      <p class="muted small">Una persona por línea, con el formato <b>Apellidos, Nombre</b> (como en las listas del centro). Puedes copiarla de una hoja de cálculo.</p>
+      <textarea name="lista" style="min-height:220px" placeholder="García López, Lucía&#10;Martín Sanz, Hugo"></textarea>${botonesModal('Añadir')}`);
+    if (!r) return;
+    let n = 0;
+    for (const lin of r.lista.split(/\r?\n/).map(l => l.replace(/\t/g, ' ').trim()).filter(Boolean)) {
+      const [ap, no] = lin.includes(',') ? lin.split(',').map(x => x.trim()) : ['', lin];
+      M.put('alumnos', { grupo, apellidos: ap, nombre: no }, { silencioso: true }); n++;
+    }
+    M.tocar(); toast(`Añadidos ${n} alumnos.`); router();
+  },
+  ficticio({ grupo }) { alumnadoFicticio(grupo); M.tocar(); toast('Alumnado ficticio creado (para pruebas).'); router(); },
+  borrarFicticio({ grupo }) {
+    if (!confirm('¿Borrar todo el alumnado ficticio de este grupo?')) return;
+    alumnosDe(grupo).filter(a => a.ficticio).forEach(a => { M.S.col.alumnos[a.id] = { id: a.id, del: true, mod: Date.now() }; });
+    M.tocar(); router();
+  },
+  tutoria({ id }) { const g = M.get('grupos', id); M.put('grupos', { ...g, tutoria: !g.tutoria }); router(); },
+
+  // ---- horario ----
+  async horarioCarpeta() {
+    const cfg = await ST.leerConfigHorario();
+    if (!cfg) return toast('No hay ningún config/horario_*.json en la carpeta.', 4000);
+    aplicarHorario(cfg);
+  },
+  async horarioArchivo() {
+    const f = await elegirArchivo('.json,application/json'); if (!f) return;
+    try { aplicarHorario(JSON.parse(await f.text())); } catch (e) { toast('Archivo no válido: ' + e.message, 4000); }
+  },
+
+  // ---- guardado PC ----
+  async conectar() { try { if (await ST.elegirCarpeta()) { await traerPC(false); await ST.guardarAhora({ forzarCopia: true }); toast('Carpeta conectada. Datos guardados en OneDrive.'); } } catch (e) { if (e.name !== 'AbortError') toast(e.message, 4000); } router(); },
+  async reconectar() { if (await ST.reconectar()) { await traerPC(false); await ST.guardarAhora(); } router(); },
+  async guardarYa() { await ST.guardarAhora({ forzarCopia: true }); toast(ST.estado.error ? 'Error: ' + ST.estado.error : 'Guardado y copia creada.'); router(); },
+  async traerPC() { await traerPC(true); },
+  async verCopias() {
+    const lista = await ST.listarCopias();
+    $('#copias').innerHTML = lista.length ? `<ul class="lista">${lista.slice(0, 15).map(n => `<li><span class="nom small">${h(n.replace('cuaderno_', '').replace('.txt', '').replace('_', ' · '))}</span><button class="btn mini sec" data-act="restaurar" data-n="${h(n)}">Restaurar</button></li>`).join('')}</ul>` : '<p class="muted small">No hay copias todavía.</p>';
+  },
+  async restaurar({ n }) {
+    if (!confirm(`¿Restaurar la copia ${n}? Los datos actuales se sustituirán (antes se hace una copia de seguridad de lo actual).`)) return;
+    try {
+      await ST.guardarAhora({ forzarCopia: true });
+      const obj = await ST.leerCopia(n);
+      M.cargar(obj);
+      const ahora = Date.now();   // re-sellar para que la restauración prevalezca al sincronizar
+      for (const c of M.COLS) for (const r of Object.values(M.S.col[c])) r.mod = ahora;
+      M.tocar(); await ST.guardarAhora(); toast('Copia restaurada.'); router();
+    } catch (e) { toast('No se pudo restaurar: ' + e.message, 5000); }
+  },
+
+  // ---- sincronización móvil ----
+  async traerMovil() {
+    const f = await elegirArchivo(); if (!f) return;
+    try {
+      const r = await ST.importarArchivo(f, pedirPass);
+      if (!r) return;
+      if (r.n) { M.tocar(); }
+      if (!curso()) { const c = M.all('cursos').sort((a, b) => b.id.localeCompare(a.id))[0]; if (c) { cursoId = c.id; await kvSet('cursoActivo', cursoId); } }
+      toast(r.n ? `Incorporados ${r.n} cambios.` : 'Ya estaba todo al día.'); router();
+    } catch (e) { toast(e.message === 'contraseña' ? 'Contraseña incorrecta.' : 'No se pudo abrir: ' + e.message, 5000); }
+  },
+  async enviar() {
+    const r = await ST.exportarArchivo();
+    toast(r === 'compartido' ? 'Enviado. Comprueba que se guardó en la carpeta datos.' : r === 'descargado' ? 'Descargado en «Descargas». Súbelo a OneDrive › datos y pulsa «Ya lo he subido».' : 'Cancelado.', 5000);
+    router();
+  },
+  async yaEnviado() { await ST.marcarEnviado(); router(); },
+
+  // ---- seguridad y datos ----
+  async cambiarPass() {
+    const r = await modal(`<h2>Cambiar contraseña</h2>
+      <label class="campo">Contraseña actual</label><input type="password" name="a" required autocomplete="current-password">
+      <label class="campo">Nueva (mínimo 8)</label><input type="password" name="n1" required minlength="8" autocomplete="new-password">
+      <label class="campo">Repite la nueva</label><input type="password" name="n2" required minlength="8" autocomplete="new-password">
+      <p class="muted small">Cámbiala también en tus otros dispositivos. Al sincronizar se te pedirá la contraseña antigua una vez.</p>${botonesModal('Cambiar')}`);
+    if (!r) return;
+    try { await ST.leerLocal(r.a); } catch { return toast('La contraseña actual no es correcta.'); }
+    if (r.n1 !== r.n2) return toast('Las contraseñas nuevas no coinciden.');
+    C.setPassword(r.n1); await ST.guardarAhora({ forzarCopia: true }); toast('Contraseña cambiada.');
+  },
+  bloquear() { bloquear('Cuaderno bloqueado.'); },
+  descargar() { ST.descargarCopia(); },
+  async borrarTodo() {
+    const r = prompt('Esto borra los datos de ESTE dispositivo (no los de OneDrive). Escribe BORRAR para confirmar.');
+    if (r !== 'BORRAR') return;
+    await ST.borrarLocal(); location.reload();
+  },
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act="restaurar"]'); if (b && !$('#vista').contains(b)) ACCIONES.restaurar(b.dataset); });
+
+function aplicarHorario(cfg) {
+  try {
+    const c = importarHorario(cfg);
+    cursoId = c; kvSet('cursoActivo', c); M.tocar();
+    toast(`Horario ${c} cargado: ${M.all('clases', x => x.curso === c).length} clases.`);
+    location.hash = 'hoy'; router();
+  } catch (e) { toast(e.message, 5000); }
+}
+
+// ======================================================================
+// Arranque
+// ======================================================================
+(async () => {
+  $('#version').textContent = VERSION;
+  ajustes = { ...ajustes, ...((await kvGet('ajustes')) || {}) };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  await ST.initCarpeta();
+  await pantallaBloqueo();
+})();
+
+// Para pruebas en consola (sin datos sensibles expuestos fuera de la sesión)
+window.__cuaderno = { M, ST, C, router, ACCIONES };
