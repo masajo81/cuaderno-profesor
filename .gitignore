@@ -1,0 +1,8 @@
+# SEGURIDAD: lista blanca. Solo se publica el código de la carpeta docs/.
+# Nada de datos/, copias/, tutoria/ ni documentos personales llega nunca a GitHub.
+/*
+!/.gitignore
+!/README.md
+!/docs/
+docs/**/*.cuaderno
+docs/**/*.json.bak
