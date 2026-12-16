@@ -291,9 +291,29 @@ dialog .acciones { display: flex; gap: 8px; justify-content: flex-end; margin-to
 .aula.desde-prof.puerta-izq .puerta, .aula.desde-prof.puerta-der .puerta { top: auto; bottom: 18px; }
 .aula.puerta-izq.ventanas-izq .ventanas, .aula.puerta-der.ventanas-der .ventanas { top: 110px; }
 
+/* Acta: notas de todas las materias */
+.tabla.acta td, .tabla.acta th { padding: 5px 6px; }
+.tabla tfoot tr.pie td { border-top: 2px solid var(--line); background: #fafbfc; }
+tr.aviso-fila td { background: #fff6e5; }
+.barra-mat { display: grid; grid-template-columns: 56px 1fr 150px; gap: 8px; align-items: center; margin: 5px 0; }
+.barra-mat .et { font-weight: 700; font-size: .85rem; }
+.barra-mat .bar { height: 14px; background: #eef1f5; border-radius: 7px; overflow: hidden; }
+.barra-mat .bar span { display: block; height: 100%; border-radius: 7px; }
+
+/* ---------- Imprimir / guardar en PDF (cualquier pantalla) ---------- */
 @media print {
-  body.imprimir-plano #nav, body.imprimir-plano .cabecera, body.imprimir-plano .tabs, body.imprimir-plano .no-imprimir, body.imprimir-plano #toast { display: none !important; }
-  body.imprimir-plano .aula { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body.imprimir-plano .titulo-aula { display: block; position: static; font-size: 1rem; color: #000; }
-  body.imprimir-plano .aula-marco { overflow: visible; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff !important; }
+  #nav, #toast, #estado, .no-imprimir, .tabs button:not(.on), .btn, button.icono, .dictar, input[type=file] { display: none !important; }
+  #app, main, #vista { display: block !important; margin: 0 !important; padding: 0 !important; max-width: none !important; overflow: visible !important; }
+  .cabecera { position: static !important; box-shadow: none !important; border: 0 !important; padding: 0 0 6px !important; }
+  .tabs { margin: 0 0 6px !important; } .tabs button.on { background: none !important; color: #000 !important; padding: 0 !important; font-size: 1rem; }
+  .card { box-shadow: none !important; border: 1px solid #ddd !important; break-inside: avoid; page-break-inside: avoid; margin-bottom: 8px !important; }
+  .card[style*="overflow"], .aula-marco { overflow: visible !important; }
+  .rejilla { display: block !important; }
+  .tabla { font-size: 9pt; } .tabla th.prueba { height: auto !important; }
+  input, select, textarea { border: 0 !important; background: none !important; padding: 0 !important; }
+  a { color: inherit; text-decoration: none; }
+  .aula { box-shadow: none; min-width: 0; zoom: .92; }
+  .titulo-aula { display: block; position: static; font-size: 11pt; color: #000; margin-bottom: 4px; }
 }

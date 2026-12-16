@@ -1,0 +1,117 @@
+// Lector del «Acta de evaluación» de Stilus (PDF de JasperReports, texto WinAnsi).
+// Se lee solo en este dispositivo: nada sale del navegador.
+//  Página de notas: «Nº · Apellidos, Nombre · EF · FILO · LCL1 · COD nota · COD nota …»
+//  Página de competencias: «Apellidos y Nombre · 8 competencias clave»
+
+export const MATERIAS_BACH = {
+  EF: 'Educación Física', FILO: 'Filosofía', LCL1: 'Lengua Castellana y Literatura I', ING1: 'Inglés I',
+  HMC: 'Historia del Mundo Contemporáneo', LAT1: 'Latín I', GRI1: 'Griego I', MCS1: 'Matemáticas Aplicadas a las CC. SS. I',
+  ECO: 'Economía', LIUN: 'Literatura Universal', FR21: 'Francés (2.ª lengua extranjera) I', TIC1: 'Tecnologías de la Información y la Comunicación I',
+  REC: 'Religión Católica'
+};
+// Materias que no cuentan para la nota media (Religión, como en el cálculo oficial de Bachillerato).
+export const SIN_MEDIA = new Set(['REC']);
+
+async function inflar(bytes) {
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+// Texto de una cadena PDF literal: \( \) \\ \n \ddd
+function cadena(s) {
+  return s.replace(/\\([nrtbf()\\]|[0-7]{1,3}|\r?\n)/g, (m, c) => {
+    if (/^[0-7]+$/.test(c)) return String.fromCharCode(parseInt(c, 8));
+    return { n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' }[c] ?? '';
+  });
+}
+
+// Devuelve las páginas como listas de {x, y, s}
+async function paginas(buf) {
+  const u8 = new Uint8Array(buf), win = new TextDecoder('windows-1252'), txt = win.decode(u8);
+  const pags = [];
+  const re = /<<((?:(?!>>)[\s\S])*?\/FlateDecode(?:(?!>>)[\s\S])*?)>>\s*stream\r?\n/g;
+  let m;
+  while ((m = re.exec(txt))) {
+    const ini = m.index + m[0].length;
+    let len = null; const lm = m[1].match(/\/Length\s+(\d+)(\s+\d+\s+R)?/);
+    if (lm && !lm[2]) len = Number(lm[1]);
+    else if (lm) { const r = txt.match(new RegExp(`\\b${lm[1]}\\s+0\\s+obj\\s*(\\d+)`)); if (r) len = Number(r[1]); }
+    if (len == null) { len = txt.indexOf('endstream', ini) - ini; }
+    let c;
+    try { c = win.decode(await inflar(u8.subarray(ini, ini + len))); } catch { try { c = win.decode(await inflar(u8.subarray(ini, txt.indexOf('endstream', ini)).subarray(0, -2))); } catch { continue; } }
+    if (!/\bBT\s/.test(c)) continue;
+    const items = [];
+    for (const bt of c.matchAll(/(?:^|\s)BT\s([\s\S]*?)\sET(?=\s|$)/g)) {
+      const t = bt[1].match(/(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+Tm/);
+      if (!t) continue;
+      const s = [...bt[1].matchAll(/\(((?:\\[\s\S]|[^\\)])*)\)\s*Tj/g)].map(x => cadena(x[1])).join('').trim();
+      if (s) items.push({ x: Number(t[5]), y: Number(t[6]), s });
+    }
+    pags.push(items);
+  }
+  return pags;
+}
+
+const esNum = s => /^\d{1,2}([.,]\d+)?$/.test(s);
+const num = s => Number(String(s).replace(',', '.'));
+
+export async function leerActa(file) {
+  const pags = await paginas(await file.arrayBuffer());
+  if (!pags.length) throw new Error('No encuentro texto en el PDF. ¿Es el acta de evaluación de Stilus?');
+  const todo = pags.flat().map(i => i.s).join(' \n ');
+  const ev = /Primera Evaluaci/i.test(todo) ? 1 : /Segunda Evaluaci/i.test(todo) ? 2 : /Tercera Evaluaci/i.test(todo) ? 3 : /(Final|Ordinaria)/i.test(todo) ? 4 : null;
+  const grupo = (todo.match(/Grupo:\s*([A-Za-z0-9º]+)/) || [])[1] || '';
+  const alumnos = new Map();   // clave: nombre tal cual
+  const filas = items => {
+    // filas: número de orden (x < 40) + nombre con coma (x < 200) a la misma altura
+    const ords = items.filter(i => i.x < 40 && /^\d{1,3}$/.test(i.s));
+    return ords.map(o => {
+      const nombre = items.find(i => Math.abs(i.y - o.y) < 3 && i.x >= 35 && i.x < 200 && i.s.includes(','));
+      return nombre ? { orden: Number(o.s), nombre: nombre.s, y: o.y, celdas: items.filter(i => Math.abs(i.y - o.y) < 3 && i.x >= 190) } : null;
+    }).filter(Boolean);
+  };
+  const al = f => { if (!alumnos.has(f.nombre)) alumnos.set(f.nombre, { orden: f.orden, nombre: f.nombre, notas: {}, comps: {} }); return alumnos.get(f.nombre); };
+  const materias = new Set(); let competencias = [];
+  for (const items of pags) {
+    const cods = items.filter(i => i.s === 'COD');
+    if (cods.length) {
+      const hy = cods[0].y, codX = cods.map(c => c.x).sort((a, b) => a - b);
+      const comunes = items.filter(i => Math.abs(i.y - hy) < 3 && i.s !== 'COD' && i.x < codX[0] - 10 && /^[A-Z0-9]{2,6}$/.test(i.s));
+      for (const f of filas(items)) {
+        const a = al(f);
+        for (const h of comunes) {
+          const c = f.celdas.find(c => Math.abs(c.x - h.x) < 20 && esNum(c.s));
+          if (c) { a.notas[h.s] = num(c.s); materias.add(h.s); }
+        }
+        codX.forEach((x, k) => {
+          const cod = f.celdas.find(c => Math.abs(c.x - x) < 16 && /^[A-Z0-9]{2,6}$/.test(c.s) && !esNum(c.s));
+          if (!cod) return;
+          const fin = codX[k + 1] ?? Infinity;
+          const nota = f.celdas.find(c => c.x > x + 15 && c.x < fin - 10 && c !== cod);
+          if (nota) { a.notas[cod.s] = esNum(nota.s) ? num(nota.s) : nota.s; materias.add(cod.s); }
+        });
+      }
+      continue;
+    }
+    const cab = items.find(i => /^Apellidos y Nombre$/i.test(i.s));
+    if (cab && items.some(i => /Ling[üu][íi]stica|Ciudadana|Digital/i.test(i.s))) {
+      const etiquetas = items.filter(i => Math.abs(i.y - cab.y) < 8 && i.x > cab.x + 60).sort((a, b) => a.x - b.x).map(i => i.s);
+      competencias = etiquetas;
+      for (const f of filas(items)) {
+        const a = al(f);
+        f.celdas.filter(c => esNum(c.s)).sort((p, q) => p.x - q.x).forEach((c, k) => { if (etiquetas[k]) a.comps[etiquetas[k]] = num(c.s); });
+      }
+    }
+  }
+  if (!alumnos.size) throw new Error('No reconozco la tabla de notas del acta.');
+  const orden = ['EF', 'FILO', 'LCL1'];
+  return { ev, grupo, materias: [...materias].sort((a, b) => ((orden.indexOf(a) + 1 || 99) - (orden.indexOf(b) + 1 || 99)) || a.localeCompare(b)), competencias, alumnos: [...alumnos.values()].sort((a, b) => a.orden - b.orden) };
+}
+
+// Resumen de un alumno: suspensas (nota < 5), media (sin Religión)
+export function resumenNotas(notas = {}) {
+  const v = Object.entries(notas).filter(([, n]) => typeof n === 'number');
+  const susp = v.filter(([, n]) => n < 5).map(([m]) => m);
+  const cm = v.filter(([m]) => !SIN_MEDIA.has(m)).map(([, n]) => n);
+  return { suspensas: susp.length, materias: susp, media: cm.length ? cm.reduce((a, b) => a + b, 0) / cm.length : null };
+}

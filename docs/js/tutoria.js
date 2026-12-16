@@ -6,9 +6,12 @@
 // ======================================================================
 import * as M from './model.js';
 import * as EV from './evaluacion.js';
+import * as AC from './actas.js';
 
 let X;            // utilidades de app.js (h, modal, toast…)
-let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroContacto = '';
+let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroContacto = '', IMPACTA = null;
+const EVS = { 0: 'Inicial', 1: '1.ª', 2: '2.ª', 3: '3.ª', 4: 'Final' };
+const nomMat = c => AC.MATERIAS_BACH[c] || c;
 
 export const CONTACTO = { entrevista: '🤝 Entrevista', llamada: '📞 Llamada', correo: '✉️ Correo', mensaje: '💬 Mensaje Stilus/Educacyl', video: '🎥 Videollamada' };
 export const RESULTADO = { hecho: 'Realizado', 'no-contesta': 'No contesta / sin respuesta', pendiente: 'Pendiente de respuesta' };
@@ -58,7 +61,7 @@ function resumenAl(a) {
   for (const cl of cls) { const st = X.statsAlumno(a.id, cl.id); F += st.F; ses += st.sesiones; }
   const notas = cls.map(cl => EV.notaFinal(cl.id, a.id)).filter(n => n != null);
   const nota = notas.length ? notas.reduce((s, n) => s + n, 0) / notas.length : null;
-  const ultEv = [3, 2, 1].map(e => evalDe(a.id, e)).find(x => x && x.suspensas != null);
+  const ultEv = [4, 3, 2, 1].map(e => evalDe(a.id, e)).find(x => x && x.suspensas != null);
   const pct = ses ? Math.round(100 * (ses - F) / ses) : null;
   const am = nAmon(a.id), cts = contactosDe(a.id);
   const alertas = [];
@@ -99,10 +102,10 @@ function tResumen(g, al) {
   </div>
   <div class="card" style="overflow-x:auto"><div class="fila"><h2>Alumnado (${al.length})</h2>
     <button class="btn mini no" data-act="nuevoContacto">+ Contacto familia</button><button class="btn mini sec no" data-act="nuevaConv">+ Incidencia</button><button class="btn mini sec no" data-act="nuevaObs">+ Observación</button></div>
-    ${al.length ? `<table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th title="Faltas en mis clases">Faltas</th><th>% asist.</th><th title="Media de mis materias">Nota</th><th title="Suspensas en la última evaluación registrada">Susp.</th><th title="Amonestaciones y partes">⚖️</th><th title="Contactos con la familia">👪</th><th>Último contacto</th></tr></thead><tbody>
+    ${al.length ? `<table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th title="Faltas en mis clases">Faltas</th><th>% asist.</th><th title="Media de mis materias">Mi nota</th><th title="Media de todas las materias (última acta, sin Religión)">Media</th><th title="Suspensas en la última evaluación registrada">Susp.</th><th title="Amonestaciones y partes">⚖️</th><th title="Contactos con la familia">👪</th><th>Último contacto</th></tr></thead><tbody>
     ${R.map(({ a, r }) => `<tr class="enlace" data-href="tutalumno/${encodeURIComponent(a.id)}"><td class="izq">${X.h(X.nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}</td>
       <td class="${r.F ? 'n-f' : ''}">${r.F || ''}</td><td class="${r.pct != null && r.pct < 85 ? 'n-f' : ''}">${r.pct == null ? '—' : r.pct + ' %'}</td>
-      <td class="${X.clsNota(r.nota)}">${X.fmt(r.nota)}</td><td class="${r.ultEv?.suspensas >= 3 ? 'n-f' : ''}">${r.ultEv ? r.ultEv.suspensas : ''}</td>
+      <td class="${X.clsNota(r.nota)}">${X.fmt(r.nota)}</td><td class="${X.clsNota(r.ultEv?.media)}"><b>${X.fmt(r.ultEv?.media)}</b></td><td class="${r.ultEv?.suspensas >= 3 ? 'n-f' : ''}">${r.ultEv ? r.ultEv.suspensas : ''}</td>
       <td class="${r.am >= UMBRAL_AMON ? 'n-f' : ''}">${r.am || ''}</td><td>${r.cts.length || ''}</td>
       <td class="small">${r.cts[0] ? `${X.fechaCorta(r.cts[0].fecha)} · ${CONTACTO[r.cts[0].tipo].split(' ')[0]}` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table>` : '<div class="vacio">El grupo no tiene alumnado.</div>'}
@@ -166,23 +169,97 @@ function tAgenda(g) {
     ${pas.length ? `<div class="card"><details><summary><b>Realizado (${pas.length})</b></summary><ul class="lista">${pas.map(fila).join('')}</ul></details></div>` : ''}`;
 }
 
+// ---------- Acta de Stilus: revisión antes de importar ----------
+const claveNom = s => EV.sinTildes(s).replace(/[^a-z, ]/g, '').replace(/\s*,\s*/g, ', ');
+function revisionActa(g, al) {
+  const D = IMPACTA.datos;
+  const opc = sel => `<option value="">— no importar —</option><option value="nuevo" ${sel === 'nuevo' ? 'selected' : ''}>➕ Añadir al grupo</option>${al.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${X.h(X.nombreAl(a))}</option>`).join('')}`;
+  const ok = D.alumnos.filter(x => IMPACTA.mapa[x.nombre] && IMPACTA.mapa[x.nombre] !== 'nuevo').length;
+  return `<div class="card imp-acta"><h2>📥 Acta de Stilus: revisa antes de importar</h2>
+    <p class="small">Grupo del acta: <b>${X.h(D.grupo || '¿?')}</b> · ${D.alumnos.length} alumnos · ${D.materias.length} materias (${D.materias.map(m => `<abbr title="${X.h(nomMat(m))}">${X.h(m)}</abbr>`).join(', ')})${D.competencias.length ? ' · competencias clave' : ''}.</p>
+    <p class="small">Evaluación: <select id="acta-ev">${Object.entries(EVS).map(([e, t]) => `<option value="${e}" ${Number(e) === IMPACTA.ev ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      · <b>${ok}</b> reconocidos en tu grupo${D.alumnos.length - ok ? ` · <span class="n-f">${D.alumnos.length - ok} por revisar</span>` : ''}</p>
+    <details ${D.alumnos.length - ok ? 'open' : ''}><summary class="small">Ver la correspondencia de nombres</summary>
+      <table class="tabla"><tbody>${D.alumnos.map(x => `<tr class="${IMPACTA.mapa[x.nombre] && IMPACTA.mapa[x.nombre] !== 'nuevo' ? '' : 'aviso-fila'}"><td class="izq">${X.h(x.nombre)}</td><td>→</td><td class="izq"><select class="acta-al" data-n="${X.h(x.nombre)}">${opc(IMPACTA.mapa[x.nombre])}</select></td></tr>`).join('')}</tbody></table></details>
+    <div class="fila" style="margin-top:8px"><button class="btn" data-act="actaConfirmar">Importar notas</button><button class="btn sec" data-act="actaCancelar">Cancelar</button></div>
+    <p class="muted small">El PDF se ha leído en este dispositivo. Si vuelves a importar la misma evaluación, se actualizan las notas sin tocar tus observaciones.</p></div>`;
+}
+
 function tEvaluaciones(g, al) {
-  const EVS = { 0: 'Inicial', 1: '1.ª', 2: '2.ª', 3: '3.ª' };
+  if (IMPACTA) return revisionActa(g, al);
   const gr = M.get('tut_evals', `${g.id}|ev${evTut}|grupo`) || {};
-  const filas = al.map(a => { const r = evalDe(a.id, evTut) || {};
+  const R = al.map(a => ({ a, r: evalDe(a.id, evTut) || {} }));
+  const mats = [...new Set(R.flatMap(x => Object.keys(x.r.notas || {})))];
+  const orden = ['EF', 'FILO', 'LCL1', 'ING1'];
+  mats.sort((a, b) => ((orden.indexOf(a) + 1 || 99) - (orden.indexOf(b) + 1 || 99)) || a.localeCompare(b));
+  const cab = `<div class="fila" style="flex-wrap:wrap"><h2>🎯 Sesión de evaluación</h2>
+      <div class="tabs mini">${Object.entries(EVS).map(([e, t]) => `<button class="${Number(e) === evTut ? 'on' : ''}" data-act="evTut" data-e="${e}">${t}</button>`).join('')}</div>
+      <button class="btn mini no" data-act="importarActa">📥 Importar acta de Stilus (PDF)</button></div>`;
+  if (mats.length) return tablaActa(g, R, mats, cab, gr);
+  const filas = R.map(({ a, r }) => {
     return `<tr><td class="izq enlace" data-href="tutalumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</td>
       <td><input class="tev-in" type="number" min="0" max="15" data-al="${a.id}" data-k="suspensas" value="${r.suspensas ?? ''}" style="width:56px"></td>
       <td><input class="tev-in" data-al="${a.id}" data-k="materias" value="${X.h(r.materias || '')}" placeholder="Mat, Lat…"></td>
       <td><input class="tev-in" data-al="${a.id}" data-k="obs" value="${X.h(r.obs || '')}" placeholder="Acuerdos, propuestas…" style="min-width:220px"></td></tr>`; }).join('');
   const sus = al.map(a => evalDe(a.id, evTut)?.suspensas).filter(n => n != null);
   const dist = [0, 1, 2, 3].map(n => sus.filter(s => n === 3 ? s >= 3 : s === n).length);
-  return `<div class="card" style="overflow-x:auto"><div class="fila" style="flex-wrap:wrap"><h2>🎯 Sesión de evaluación</h2>
-      <div class="tabs mini">${Object.entries(EVS).map(([e, t]) => `<button class="${Number(e) === evTut ? 'on' : ''}" data-act="evTut" data-e="${e}">${t}</button>`).join('')}</div></div>
+  return `<div class="card" style="overflow-x:auto">${cab}
+    <p class="muted small">Importa el acta de Stilus para tener las notas de todas las materias, o escribe aquí solo el número de suspensas.</p>
     ${sus.length ? `<p class="small">Todo aprobado: <b>${dist[0]}</b> · 1 suspensa: <b>${dist[1]}</b> · 2: <b>${dist[2]}</b> · 3 o más: <b class="n-f">${dist[3]}</b> · Promocionarían: <b>${Math.round(100 * (dist[0] + dist[1] + dist[2]) / sus.length)} %</b></p>` : ''}
     <table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th>Suspensas</th><th>Materias</th><th class="izq">Observaciones</th></tr></thead><tbody>${filas}</tbody></table>
     <label class="campo">Acuerdos del equipo docente para el grupo</label>
     <textarea class="tev-in" data-al="${g.id}" data-k="grupo" rows="3">${X.h(gr.texto || '')}</textarea>
     <p class="muted small">Se guarda solo al salir de cada casilla. En 1.º Bach se promociona con 2 materias suspensas como máximo.</p></div>`;
+}
+
+// Tabla completa: alumnado × materias, suspensas y medias; estadística por materia y gráfico de aprobados
+function tablaActa(g, R, mats, cab, gr) {
+  const celda = n => typeof n === 'number' ? `<td class="${X.clsNota(n)}">${X.fmt(n)}</td>` : `<td class="muted">${X.h(n ?? '')}</td>`;
+  const porMat = mats.map(m => { const v = R.map(x => x.r.notas?.[m]).filter(n => typeof n === 'number');
+    return { m, n: v.length, media: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, ap: v.filter(n => n >= 5).length }; });
+  const conNotas = R.filter(x => x.r.notas && Object.keys(x.r.notas).length);
+  const dist = [0, 1, 2, 3].map(n => conNotas.filter(x => n === 3 ? x.r.suspensas >= 3 : x.r.suspensas === n).length);
+  const medias = conNotas.map(x => x.r.media).filter(n => n != null), mediaGrupo = medias.length ? medias.reduce((a, b) => a + b, 0) / medias.length : null;
+  const filas = R.map(({ a, r }) => `<tr><td class="izq enlace" data-href="tutalumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</td>
+    ${mats.map(m => celda(r.notas?.[m])).join('')}
+    <td class="${r.suspensas >= 3 ? 'n-f' : ''}"><b>${r.notas ? r.suspensas : ''}</b></td><td class="${X.clsNota(r.media)}"><b>${X.fmt(r.media)}</b></td>
+    <td class="no-imprimir"><input class="tev-in" data-al="${a.id}" data-k="obs" value="${X.h(r.obs || '')}" placeholder="Acuerdos…" style="min-width:160px"></td></tr>`).join('');
+  const pie = `<tr class="pie"><td class="izq"><b>Media del grupo</b></td>${porMat.map(x => `<td class="${X.clsNota(x.media)}"><b>${X.fmt(x.media)}</b></td>`).join('')}<td></td><td class="${X.clsNota(mediaGrupo)}"><b>${X.fmt(mediaGrupo)}</b></td><td class="no-imprimir"></td></tr>
+    <tr class="pie"><td class="izq">% aprobados</td>${porMat.map(x => `<td class="${x.n && x.ap / x.n < 0.6 ? 'n-f' : ''}">${x.n ? Math.round(100 * x.ap / x.n) + '%' : ''}</td>`).join('')}<td></td><td></td><td class="no-imprimir"></td></tr>
+    <tr class="pie"><td class="izq">Suspensos</td>${porMat.map(x => `<td>${x.n - x.ap || ''}</td>`).join('')}<td></td><td></td><td class="no-imprimir"></td></tr>`;
+  const barras = porMat.filter(x => x.n).sort((a, b) => a.ap / a.n - b.ap / b.n).map(x => { const p = Math.round(100 * x.ap / x.n);
+    return `<div class="barra-mat"><span class="et" title="${X.h(nomMat(x.m))}">${X.h(x.m)}</span><span class="bar"><span style="width:${p}%;background:${p < 60 ? 'var(--ko)' : p < 80 ? 'var(--warn)' : 'var(--ok)'}"></span></span><span class="small"><b>${p} %</b> · media ${X.fmt(x.media)}</span></div>`; }).join('');
+  const comps = [...new Set(R.flatMap(x => Object.keys(x.r.comps || {})))];
+  return `<div class="card" style="overflow-x:auto">${cab}
+    <p class="small">Todo aprobado: <b>${dist[0]}</b> · 1 suspensa: <b>${dist[1]}</b> · 2: <b>${dist[2]}</b> · 3 o más: <b class="n-f">${dist[3]}</b>${conNotas.length ? ` · Promocionarían: <b>${Math.round(100 * (dist[0] + dist[1] + dist[2]) / conNotas.length)} %</b>` : ''} · Media del grupo: <b>${X.fmt(mediaGrupo)}</b></p>
+    <table class="tabla acta"><thead><tr><th class="izq">Alumno/a</th>${mats.map(m => `<th title="${X.h(nomMat(m))}">${X.h(m)}</th>`).join('')}<th title="Materias suspensas">Susp.</th><th title="Media sin Religión">Media</th><th class="izq no-imprimir">Observaciones</th></tr></thead>
+    <tbody>${filas}</tbody><tfoot>${pie}</tfoot></table>
+    <p class="muted small">La media no incluye Religión. En 1.º Bach se promociona con 2 materias suspensas como máximo. Toca un nombre para ver su ficha con la evolución.</p></div>
+  <div class="card"><h2>📊 Aprobados por materia</h2>${barras}</div>
+  ${comps.length ? `<div class="card" style="overflow-x:auto"><details><summary><b>🧩 Competencias clave</b></summary><table class="tabla"><thead><tr><th class="izq">Alumno/a</th>${comps.map(c => `<th title="${X.h(c)}">${X.h(c.split(/[ ,]/)[0].slice(0, 10))}</th>`).join('')}</tr></thead>
+    <tbody>${R.filter(x => x.r.comps).map(({ a, r }) => `<tr><td class="izq">${X.h(X.nombreAl(a))}</td>${comps.map(c => celda(r.comps[c])).join('')}</tr>`).join('')}</tbody></table></details></div>` : ''}
+  <div class="card"><label class="campo">Acuerdos del equipo docente para el grupo</label>
+    <textarea class="tev-in" data-al="${g.id}" data-k="grupo" rows="3">${X.h(gr.texto || '')}</textarea></div>`;
+}
+
+// Notas de todas las materias de un alumno, por evaluación, comparadas con la media del grupo (para las familias)
+function fichaNotasAlumno(a) {
+  const evs = [0, 1, 2, 3, 4].filter(e => evalDe(a.id, e)?.notas);
+  if (!evs.length) return '';
+  const g = M.get('grupos', a.grupo), compa = X.alumnosDe(g.id);
+  const ult = evs.at(-1);
+  const mats = [...new Set(evs.flatMap(e => Object.keys(evalDe(a.id, e).notas)))];
+  const mediaGr = m => { const v = compa.map(x => evalDe(x.id, ult)?.notas?.[m]).filter(n => typeof n === 'number'); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+  const celda = n => typeof n === 'number' ? `<td class="${X.clsNota(n)}">${X.fmt(n)}</td>` : `<td>${X.h(n ?? '')}</td>`;
+  const tend = m => { const v = evs.map(e => evalDe(a.id, e).notas[m]).filter(n => typeof n === 'number'); return v.length > 1 ? (v.at(-1) > v.at(-2) ? '↗️' : v.at(-1) < v.at(-2) ? '↘️' : '→') : ''; };
+  return `<div class="card" style="overflow-x:auto"><h2>📊 Notas de todas las materias</h2>
+    <table class="tabla"><thead><tr><th class="izq">Materia</th>${evs.map(e => `<th>${EVS[e]}</th>`).join('')}<th></th><th title="Media del grupo en la ${EVS[ult]} evaluación">Grupo</th></tr></thead><tbody>
+    ${mats.map(m => `<tr><td class="izq">${X.h(nomMat(m))}</td>${evs.map(e => celda(evalDe(a.id, e).notas[m])).join('')}<td>${tend(m)}</td><td class="muted">${X.fmt(mediaGr(m))}</td></tr>`).join('')}
+    </tbody><tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${evs.map(e => `<td class="${X.clsNota(evalDe(a.id, e).media)}"><b>${X.fmt(evalDe(a.id, e).media)}</b></td>`).join('')}<td></td><td class="muted">${X.fmt((() => { const v = compa.map(x => evalDe(x.id, ult)?.media).filter(n => n != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; })())}</td></tr>
+    <tr class="pie"><td class="izq">Suspensas</td>${evs.map(e => `<td class="${evalDe(a.id, e).suspensas >= 3 ? 'n-f' : ''}"><b>${evalDe(a.id, e).suspensas}</b></td>`).join('')}<td></td><td></td></tr></tfoot></table>
+    ${evalDe(a.id, ult).materias?.length ? `<p class="small">Pendientes en la ${EVS[ult]}: ${evalDe(a.id, ult).materias.map(m => X.h(nomMat(m))).join(', ')}.</p>` : `<p class="small">✅ Todo aprobado en la ${EVS[ult]} evaluación.</p>`}
+    ${evalDe(a.id, ult).obs ? `<p class="small"><b>Acuerdos:</b> ${X.h(evalDe(a.id, ult).obs)}</p>` : ''}
+    <p class="muted small">Media sin Religión. ↗️ ↘️ = cambio respecto a la evaluación anterior.</p></div>`;
 }
 
 // ---------------- ficha de tutoría del alumno ----------------
@@ -204,6 +281,7 @@ function vTutAlumno(id) {
     <button class="btn mini sec no" data-act="nuevaObs" data-al="${id}">+ Observación</button></div>
     <p class="small" style="margin-top:8px">${r.F} faltas${r.pct != null ? ` (${r.pct} % asistencia)` : ''} · nota media en mis materias ${r.nota != null ? `<b>${X.fmt(r.nota)}</b>` : '—'} · ${r.am} incidencias · ${r.cts.length} contactos con la familia
     ${r.alertas.length ? '<br>' + r.alertas.map(t => `<span class="chip alerta">${X.h(t)}</span>`).join(' ') : ''}</p></div>
+  ${fichaNotasAlumno(a)}
   <div class="rejilla">
     <div class="card"><div class="fila"><h2>🧾 Datos personales</h2><button class="icono no" data-act="datosTut" data-al="${id}" title="Editar">✏️</button></div>
       <div class="datos-tut">${dato('nacimiento', 'Fecha de nacimiento')}${dato('telAlumno', 'Teléfono del alumno/a')}${dato('emailAlumno', 'Correo del alumno/a')}${dato('direccion', 'Dirección')}${dato('optativas', 'Optativas / itinerario')}${dato('repite', 'Repetición / historial')}${dato('salud', '⚕️ Salud relevante')}${dato('neae', 'NEAE / medidas')}${dato('otros', 'Otros')}</div>
@@ -290,6 +368,41 @@ async function formObs(o) {
 const ACCIONES = {
   tabTut({ t }) { tabTut = t; X.router(); },
   evTut({ e }) { evTut = Number(e); X.pintar(); },
+  async importarActa() {
+    const f = await X.elegirArchivo('.pdf,application/pdf'); if (!f) return;
+    let datos;
+    try { datos = await AC.leerActa(f); } catch (e) { return X.toast(e.message, 6000); }
+    const al = X.alumnosDe(grupoTutoria().id), idx = new Map(al.map(a => [claveNom(`${a.apellidos}, ${a.nombre}`), a.id]));
+    const mapa = {};
+    for (const x of datos.alumnos) {
+      const k = claveNom(x.nombre);
+      let id = idx.get(k);
+      if (!id) { const [ap, no] = k.split(', '); id = al.find(a => claveNom(a.apellidos) === ap && claveNom(a.nombre).split(' ')[0] === (no || '').split(' ')[0])?.id; }
+      mapa[x.nombre] = id || (al.some(a => !a.ficticio) ? '' : 'nuevo');
+    }
+    IMPACTA = { datos, ev: datos.ev ?? evTut, mapa };
+    tabTut = 'evaluaciones'; X.pintar();
+  },
+  actaCancelar() { IMPACTA = null; X.pintar(); },
+  actaConfirmar() {
+    const g = grupoTutoria(), { datos, ev, mapa } = IMPACTA;
+    if (Object.values(mapa).includes('nuevo')) for (const a of X.alumnosDe(g.id).filter(a => a.ficticio)) M.borrar('alumnos', a.id);
+    let n = 0, nuevos = 0;
+    for (const x of datos.alumnos) {
+      let id = mapa[x.nombre]; if (!id) continue;
+      if (id === 'nuevo') {
+        const [ap, no] = x.nombre.split(',').map(s => s.trim());
+        const t = s => (s || '').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, p, c) => p + c.toUpperCase());
+        id = M.put('alumnos', { grupo: g.id, apellidos: t(ap), nombre: t(no) }, { silencioso: true }).id; nuevos++;
+      }
+      const rid = `${id}|ev${ev}`, prev = M.get('tut_evals', rid) || { id: rid, alumno: id, ev };
+      const rs = AC.resumenNotas(x.notas);
+      M.put('tut_evals', { ...prev, notas: x.notas, comps: x.comps, suspensas: rs.suspensas, materias: rs.materias, media: rs.media, origen: 'acta' }, { silencioso: true });
+      n++;
+    }
+    M.tocar(); evTut = ev; IMPACTA = null;
+    X.toast(`Acta importada: ${n} alumnos${nuevos ? ` (${nuevos} nuevos)` : ''} · ${datos.materias.length} materias.`, 5000); X.pintar();
+  },
   filtroCt({ t }) { filtroContacto = t; X.pintar(); },
   nuevoContacto({ al }) { return formContacto({ alumno: al }); },
   editarContacto({ id }) { return formContacto(M.get('tut_contactos', id)); },
@@ -364,10 +477,11 @@ const ACCIONES = {
         <div><label class="campo">Mesas por fila</label><input type="number" name="bloques" min="1" max="6" value="${p.bloques}" style="width:70px"></div>
         <div><label class="campo">Puestos por mesa</label><select name="plazas">${[1, 2, 3].map(n => `<option ${n === p.plazas ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
       <div class="fila"><div style="flex:1"><label class="campo">Puerta</label><select name="puerta">${opts({ izq: 'A la izquierda', der: 'A la derecha' }, p.puerta)}</select></div>
-        <div style="flex:1"><label class="campo">Ventanas</label><select name="ventanas">${opts({ der: 'A la derecha', izq: 'A la izquierda' }, p.ventanas)}</select></div></div>
+        <div style="flex:1"><label class="campo">Ventanas</label><select name="ventanas">${opts({ der: 'A la derecha', izq: 'A la izquierda' }, p.ventanas)}</select></div>
+        <div style="flex:1"><label class="campo">Mesa del profesor</label><select name="profe">${opts({ izq: 'A la izquierda', der: 'A la derecha' }, p.profe || 'izq')}</select></div></div>
       <p class="muted small">Si quitas puestos ocupados, esos alumnos pasan a «Sin sitio».</p>${X.botonesModal()}`);
     if (!r) return;
-    const n = { ...p, filas: Number(r.filas), bloques: Number(r.bloques), plazas: Number(r.plazas), puerta: r.puerta, ventanas: r.ventanas };
+    const n = { ...p, filas: Number(r.filas), bloques: Number(r.bloques), plazas: Number(r.plazas), puerta: r.puerta, ventanas: r.ventanas, profe: r.profe };
     const validos = new Set(asientos(n).map(s => s.id));
     n.sitios = Object.fromEntries(Object.entries(p.sitios || {}).filter(([s]) => validos.has(s)));
     guardarPlano(n, g); X.pintar();
@@ -400,11 +514,13 @@ const ACCIONES = {
   verPlano({ id }) { verPlano = id || null; selPlano = null; X.pintar(); },
   restaurarPlano({ id }) { const p = M.get('tut_planos', id); M.put('tut_planos', { ...p, id: undefined, fecha: hoy(), motivo: `Recuperada la del ${X.fechaCorta(p.fecha)}`, creado: Date.now() }); verPlano = null; X.pintar(); },
   borrarPlano({ id }) { if (confirm('¿Borrar esta distribución del historial?')) { M.borrar('tut_planos', id); verPlano = null; X.pintar(); } },
-  imprimirPlano() { document.body.classList.add('imprimir-plano'); window.print(); setTimeout(() => document.body.classList.remove('imprimir-plano'), 500); }
+  imprimirPlano() { X.imprimir(true); }
 };
 
 function onChange(e) {
   const t = e.target;
+  if (IMPACTA && t.id === 'acta-ev') { IMPACTA.ev = Number(t.value); return; }
+  if (IMPACTA && t.matches?.('.acta-al')) { IMPACTA.mapa[t.dataset.n] = t.value; return X.pintar(); }
   if (!t.matches?.('.tev-in')) return;
   if (t.dataset.k === 'grupo') { M.put('tut_evals', { id: `${t.dataset.al}|ev${evTut}|grupo`, texto: t.value }); return; }
   const id = `${t.dataset.al}|ev${evTut}`, r = M.get('tut_evals', id) || { id, alumno: t.dataset.al, ev: evTut };
@@ -518,7 +634,9 @@ function tPlano(g, al) {
     filas.push(`<div class="fila-aula"><span class="n-fila">${f}</span>${mesas.join('')}</div>`);
   }
   if (p.desdeProf) filas.reverse();
-  const frente = `<div class="frente"><div class="pizarra"><span>Pizarra</span><div class="repisa"></div></div><div class="mesa-prof"><div class="tablero">Mesa del profesor</div><div class="silla-prof"></div></div></div>`;
+  const mesaProf = `<div class="mesa-prof"><div class="tablero">Mesa del profesor</div><div class="silla-prof"></div></div>`, pizarra = `<div class="pizarra"><span>Pizarra</span><div class="repisa"></div></div>`;
+  const profIzq = (p.profe || 'izq') === 'izq';
+  const frente = `<div class="frente">${profIzq ? mesaProf + pizarra : pizarra + mesaProf}</div>`;
   const conflictos = [];
   for (const s of seats) { const a = p.sitios?.[s.id]; if (!a) continue;
     for (const o of F[a]?.separar || []) { const so = seats.find(x => p.sitios?.[x.id] === o); if (so && so.f === s.f && so.b === s.b && a < o) conflictos.push(`${X.nombreAl(M.get('alumnos', a))} y ${X.nombreAl(M.get('alumnos', o))}`); }
@@ -529,7 +647,7 @@ function tPlano(g, al) {
         : `<button class="btn mini no" data-act="repartir">🔀 Repartir</button><button class="btn mini sec no" data-act="copiaPlano">📌 Guardar como nueva</button>`}
       <button class="btn mini sec no" data-act="confAula">⚙️ Forma del aula</button>
       <button class="btn mini sec no" data-act="vistaPlano">🔄 ${p.desdeProf ? 'Ver desde el alumnado' : 'Ver desde la mesa del profesor'}</button>
-      <button class="btn mini sec no" data-act="imprimirPlano">🖨️ Imprimir</button></div>
+      <button class="btn mini sec no" data-act="imprimirPlano">🖨️ Imprimir / PDF</button></div>
     <p class="small muted">${X.h(p.motivo || '')}${p.fecha ? ' · ' + X.fechaCorta(p.fecha) : ''}. Arrastra un pupitre a otro para cambiarlos de sitio, o toca uno y luego otro.</p>
     ${conflictos.length ? `<div class="aviso"><span>⚠️ ${conflictos.map(X.h).join(' · ')}</span></div>` : ''}</div>
   <div class="aula-marco">

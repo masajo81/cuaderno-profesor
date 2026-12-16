@@ -8,7 +8,7 @@ import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 
-const VERSION = '0.6.2 · Fase 5';
+const VERSION = '0.7.0 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -208,8 +208,20 @@ const cabecera = (titulo, extra = '', atras = '') => `
   <div class="cabecera">
     ${atras ? `<a class="icono" href="${atras}" title="Volver">←</a>` : '<img class="logo-cab" src="img/logo-ms.png" alt="">'}
     <h1>${titulo}</h1>
-    <div class="der">${extra}<button id="estado"></button></div>
+    <div class="der">${extra}<button class="icono no-imprimir" data-act="imprimir" title="Imprimir o guardar en PDF">🖨️</button><button id="estado"></button></div>
   </div>`;
+
+// Imprimir o guardar como PDF cualquier pantalla (en el diálogo: destino «Guardar como PDF»).
+function imprimir(horizontal = !!document.querySelector('#vista .aula, #vista .tabla.acta, #vista .tabla.notas')) {
+  let st = document.getElementById('estilo-pagina');
+  if (!st) { st = document.createElement('style'); st.id = 'estilo-pagina'; document.head.appendChild(st); }
+  st.textContent = `@page { size: A4 ${horizontal ? 'landscape' : 'portrait'}; margin: 12mm; }`;
+  document.querySelectorAll('#vista details').forEach(d => { d.dataset.abierto = d.open; d.open = true; });
+  const antes = document.title; document.title = ($('#vista h1')?.innerText || 'Cuaderno').replace(/[\\/:*?"<>|]/g, '-') + ' · ' + M.iso(new Date());
+  window.print();
+  document.title = antes;
+  document.querySelectorAll('#vista details').forEach(d => { d.open = d.dataset.abierto === 'true'; });
+}
 
 // ======================================================================
 // Router
@@ -1161,6 +1173,7 @@ const ACCIONES = {
     location.hash = volver ? 'clase/' + encodeURIComponent(volver) : 'clases';
   },
 
+  imprimir() { imprimir(); },
   grupoVer({ clase, g }) { grupoSel[clase] = g || ''; pintar(); },
   unidad({ clase, n, e }) { CU.marcarUnidad(clase, Number(n), e); pintar(); },
   async curriculoCarpeta() {
@@ -1264,7 +1277,7 @@ function aplicarHorario(cfg) {
 
 // ---------- Fase 5: tutoría (módulo aparte) ----------
 {
-  const T = TUT.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
+  const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
 }
 
