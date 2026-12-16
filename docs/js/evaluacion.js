@@ -20,7 +20,18 @@ export const RUBRICA = [
   { k: 'Escritura', d: ['Ilegible o más de 6 faltas', 'Difícil de leer en partes. 4-6 faltas', 'Legible con irregularidades. 2-3 faltas', 'Letra clara. 0-1 faltas'] },
   { k: 'Contenido', d: ['Falta la mayor parte', 'Faltan varias actividades; esquemas incompletos', 'Faltan 1-2 actividades o algún esquema', 'Todo completo, con título y leyenda'] }
 ];
-export const notaRubrica = rub => (rub && rub.every(x => x >= 1 && x <= 4)) ? Math.round(rub.reduce((a, b) => a + b, 0) * 10 / 16 * 100) / 100 : null;
+// Rúbrica del cuaderno como rúbrica estándar (criterios con descriptores por nivel: d[nivel-1]).
+export const RUB_CUADERNO = { id: 'cuaderno', nombre: 'Cuaderno (4 criterios)', niveles: 4, fija: true, criterios: RUBRICA.map(k => ({ k: k.k, peso: 1, d: k.d })) };
+export const rubricas = () => [RUB_CUADERNO, ...M.all('rubricas').sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))];
+export const rubricaPorId = id => id === 'cuaderno' ? RUB_CUADERNO : M.get('rubricas', id);
+export const rubricaDe = p => p?.rubrica ? (rubricaPorId(p.rubrica) || null) : p?.tipo === 'cuaderno' ? RUB_CUADERNO : null;
+// Nota sobre 10: suma de (nivel × peso) / (nivel máximo × suma de pesos) × 10. Solo si están todos los criterios puntuados.
+export function notaRubrica(rub, R = RUB_CUADERNO) {
+  if (!R || !rub || rub.length < R.criterios.length) return null;
+  let s = 0, m = 0;
+  for (const [i, c] of R.criterios.entries()) { const v = rub[i]; if (!(v >= 1 && v <= R.niveles)) return null; const w = Number(c.peso) || 1; s += v * w; m += R.niveles * w; }
+  return Math.round(s * 10 / m * 100) / 100;
+}
 
 // ---------- Datos ----------
 export const pruebasDe = (clase, ev) => M.all('pruebas', p => p.clase === clase && (ev == null || Number(p.ev) === Number(ev)))
@@ -35,7 +46,7 @@ export function ponerNota(prueba, alumno, datos) {
 // Nota sobre la que se califica la prueba (por defecto 10). Ej.: PP y PE de Arte, sobre 5 cada una.
 export const maxDe = p => Number(p?.max) > 0 ? Number(p.max) : 10;
 // Valor bruto (tal como se escribe: 0..max)
-export const bruto = c => c == null ? null : c.np ? 0 : c.rub ? notaRubrica(c.rub) : (typeof c.nota === 'number' ? c.nota : null);
+export const bruto = c => c == null ? null : c.np ? 0 : c.rub ? notaRubrica(c.rub, rubricaDe(M.get('pruebas', c.prueba))) : (typeof c.nota === 'number' ? c.nota : null);
 // Valor normalizado sobre 10
 export const valor = c => { const b = bruto(c); if (b == null) return null; const p = M.get('pruebas', c.prueba); return c.rub ? b : b * 10 / maxDe(p); };
 // Agrupa las pruebas que se suman (mismo «suma») en una sola nota sobre 10.
@@ -48,7 +59,7 @@ export function unidadesDeNota(pruebas) {
 // Nota sobre 10 de una unidad (prueba sola o suma de partes). Si falta alguna parte, provisional con las que hay.
 export function valorUnidad(u, alumno) {
   let s = 0, m = 0, alguna = false;
-  for (const p of u.partes) { const b = bruto(calif(p.id, alumno)); if (b == null) continue; alguna = true; s += p.tipo === 'cuaderno' && calif(p.id, alumno)?.rub ? b * maxDe(p) / 10 : b; m += maxDe(p); }
+  for (const p of u.partes) { const b = bruto(calif(p.id, alumno)); if (b == null) continue; alguna = true; s += calif(p.id, alumno)?.rub ? b * maxDe(p) / 10 : b; m += maxDe(p); }
   return alguna ? s * 10 / m : null;
 }
 
@@ -116,8 +127,36 @@ const xml = t => new DOMParser().parseFromString(t, 'application/xml');
 const colNum = ref => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n; };
 export const colLetra = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
+// ---------- Colores de celda (relleno o, si no hay, color de letra) → familia: azul, verde… ----------
+const INDEXADOS = '000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333'.split(' ');
+export function familiaColor(hex) {
+  if (!hex) return null;
+  const n = parseInt(hex.slice(-6), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (d < 0.08 || l > 0.96) return null;                       // blanco, negro o gris: sin color
+  let hue = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hue = (hue * 60 + 360) % 360;
+  return hue < 20 || hue >= 330 ? 'rojo' : hue < 70 ? 'amarillo' : hue < 165 ? 'verde' : hue < 265 ? 'azul' : 'morado';
+}
+async function leerEstilos(z) {
+  if (!z['xl/styles.xml']) return () => null;
+  const st = xml(await z['xl/styles.xml']());
+  let tema = [];
+  if (z['xl/theme/theme1.xml']) {
+    const cs = xml(await z['xl/theme/theme1.xml']()).getElementsByTagNameNS('*', 'clrScheme')[0];
+    const v = cs ? [...cs.children].map(e => e.firstElementChild?.getAttribute('val') && e.firstElementChild.localName === 'srgbClr' ? e.firstElementChild.getAttribute('val') : e.firstElementChild?.getAttribute('lastClr')) : [];
+    tema = [v[1], v[0], v[3], v[2], ...v.slice(4)];               // Excel: 0 lt1, 1 dk1, 2 lt2, 3 dk2, 4… acentos
+  }
+  const hexDe = el => !el ? null : el.getAttribute('rgb') || (el.hasAttribute('theme') ? tema[Number(el.getAttribute('theme'))] : null) || (el.hasAttribute('indexed') ? INDEXADOS[Number(el.getAttribute('indexed'))] : null);
+  const hijos = (tag, sub) => [...(st.getElementsByTagName(tag)[0]?.getElementsByTagName(sub) || [])];
+  const rellenos = hijos('fills', 'fill').map(f => { const p = f.getElementsByTagName('patternFill')[0]; return p && p.getAttribute('patternType') && p.getAttribute('patternType') !== 'none' ? familiaColor(hexDe(p.getElementsByTagName('fgColor')[0])) : null; });
+  const fuentes = hijos('fonts', 'font').map(f => familiaColor(hexDe(f.getElementsByTagName('color')[0])));
+  const xfs = hijos('cellXfs', 'xf').map(x => rellenos[Number(x.getAttribute('fillId') || 0)] || fuentes[Number(x.getAttribute('fontId') || 0)] || null);
+  return s => xfs[Number(s)] || null;
+}
+
 export async function abrirExcel(file) {
   const z = await leerZip(await file.arrayBuffer());
+  const colorDe = await leerEstilos(z);
   const ss = z['xl/sharedStrings.xml'] ? [...xml(await z['xl/sharedStrings.xml']()).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
   const wb = xml(await z['xl/workbook.xml']()), rels = xml(await z['xl/_rels/workbook.xml.rels']());
   const relMap = {}; for (const r of rels.getElementsByTagName('Relationship')) relMap[r.getAttribute('Id')] = r.getAttribute('Target').replace(/^\/?xl\//, '');
@@ -126,9 +165,11 @@ export async function abrirExcel(file) {
     const rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
     const ruta = 'xl/' + relMap[rid];
     hojas.push({ nombre: s.getAttribute('name').trim(), leer: async () => {
-      const d = xml(await z[ruta]()); const filas = {};
+      const d = xml(await z[ruta]()); const filas = {}, colores = {};
+      Object.defineProperty(filas, 'colores', { value: colores, enumerable: false });
       for (const c of d.getElementsByTagName('c')) {
         const ref = c.getAttribute('r'), t = c.getAttribute('t'), vEl = c.getElementsByTagName('v')[0];
+        if (c.hasAttribute('s')) { const fam = colorDe(c.getAttribute('s')); if (fam) (colores[Number(ref.match(/\d+/)[0])] ||= {})[colNum(ref)] = fam; }
         let val = vEl ? vEl.textContent : (c.getElementsByTagName('t')[0]?.textContent ?? null);
         if (val == null) continue;
         if (t === 's') val = ss[Number(val)];
@@ -156,7 +197,10 @@ export function analizarHoja(filas, nombreHoja = '') {
   for (const r of nums.filter(r => r > fCab)) {
     const n = filas[r][colNom];
     if (typeof n !== 'string' || !n.trim() || /^(media|total|nota)/i.test(n)) { if (alumnos.length) break; else continue; }
-    alumnos.push({ fila: r, nombre: n.trim() });
+    // color de la fila: el de la celda del nombre o, si no tiene, el de las primeras columnas (Nº…)
+    const cf = filas.colores?.[r] || {};
+    const color = cf[colNom] || Object.entries(cf).filter(([c]) => Number(c) <= colNom).map(([, v]) => v)[0] || null;
+    alumnos.push({ fila: r, nombre: n.trim(), color });
   }
   // grupo de cabecera (fila de arriba: EXÁMENES, CUADERNO…) que se arrastra hacia la derecha
   const sup = filas[fCab - 1] || {}, maxCol = Math.max(...nums.flatMap(r => Object.keys(filas[r]).map(Number)));
@@ -196,5 +240,33 @@ export function analizarHoja(filas, nombreHoja = '') {
     }
   }
   return { fCab, colNom, alumnos, columnas };
+}
+// ---------- Rúbrica desde un Word (.docx): busca la tabla «criterio | nivel… » ----------
+export async function leerRubricaWord(file) {
+  const z = await leerZip(await file.arrayBuffer());
+  if (!z['word/document.xml']) throw new Error('No es un documento de Word (.docx).');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const d = xml(await z['word/document.xml']());
+  const texto = el => [...el.getElementsByTagNameNS(W, 'p')].map(p => [...p.getElementsByTagNameNS(W, 't')].map(t => t.textContent).join('')).filter(Boolean).join('\n').trim();
+  let mejor = null;
+  for (const tbl of d.getElementsByTagNameNS(W, 'tbl')) {
+    const filas = [...tbl.getElementsByTagNameNS(W, 'tr')].filter(tr => tr.parentNode === tbl).map(tr => [...tr.getElementsByTagNameNS(W, 'tc')].filter(tc => tc.parentNode === tr).map(texto));
+    if (filas.length < 3) continue;
+    const ancho = filas[0].length;
+    if (ancho < 3 || ancho > 7) continue;
+    const cuerpo = filas.slice(1).filter(f => f.length === ancho && f[0] && f.slice(1).filter(Boolean).length >= ancho - 2);
+    if (cuerpo.length >= 2 && (!mejor || cuerpo.length * ancho > mejor.cuerpo.length * mejor.ancho)) mejor = { cab: filas[0], cuerpo, ancho };
+  }
+  if (!mejor) throw new Error('No encuentro una tabla de rúbrica (criterio + columnas de niveles).');
+  const niveles = mejor.ancho - 1;
+  // ¿columnas de mayor a menor nivel? (lo habitual: «4 · Excelente | 3 · Bien | …»)
+  const nums = mejor.cab.slice(1).map(t => Number((t.match(/\d+/) || [])[0]));
+  const desc = nums.every(n => n > 0) ? nums[0] > nums.at(-1) : true;
+  const criterios = mejor.cuerpo.map(f => {
+    const [k, ...rest] = f; const d = desc ? [...rest].reverse() : rest;
+    return { k: k.split('\n')[0].replace(/^\d+[.)]\s*/, '').trim(), peso: 1, d };
+  });
+  const titulo = texto(d.getElementsByTagNameNS(W, 'body')[0]).split('\n')[0] || file.name.replace(/\.docx$/i, '');
+  return { nombre: titulo.slice(0, 60), niveles, criterios };
 }
 export const aNumero = v => typeof v === 'number' ? v : (typeof v === 'string' && /^\s*\d+([.,]\d+)?\s*$/.test(v) ? Number(v.replace(',', '.')) : null);
