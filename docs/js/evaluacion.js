@@ -124,7 +124,8 @@ export async function abrirExcel(file) {
   return hojas;
 }
 
-const TIPO_DE_CABECERA = [[/EX[ÁA]M|^EX\.|^T\d/i, 'examen'], [/CUAD|ALIANZA|STANDARD/i, 'cuaderno'], [/MAPA|PR[ÁA]CT|COMENT|L[ÁA]MINA/i, 'practica'], [/PROYECT|TRABAJ/i, 'proyecto'], [/ORAL|EXPOS/i, 'oral'], [/REGISTRO|ACTITUD|OBSERV/i, 'registro']];
+const TIPO_DE_CABECERA = [[/^PE$|EX[ÁA]M|^EX\.|^T\d/i, 'examen'], [/CUAD|ALIANZA|STANDARD/i, 'cuaderno'], [/^PP$|^COM|MAPA|PR[ÁA]CT|COMENT|L[ÁA]MINA/i, 'practica'], [/PROYECT|TRABAJ|^ESQ|^E[a-z]+_T\d/i, 'proyecto'], [/ORAL|EXPOS/i, 'oral'], [/REGISTRO|ACTITUD|OBSERV/i, 'registro']];
+const EV_DE_TEXTO = t => /PRIMERA|1\s*[ªº.]?\s*EV|1\s*TRIM/i.test(t) ? 1 : /SEGUNDA|2\s*[ªº.]?\s*EV|2\s*TRIM/i.test(t) ? 2 : /TERCERA|3\s*[ªº.]?\s*EV|3\s*TRIM/i.test(t) ? 3 : null;
 export const sinTildes = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 // Analiza una hoja de calificaciones: fila de cabecera (la que contiene "ALUMNOS"), columnas y alumnado.
@@ -141,10 +142,17 @@ export function analizarHoja(filas, nombreHoja = '') {
   }
   // grupo de cabecera (fila de arriba: EXÁMENES, CUADERNO…) que se arrastra hacia la derecha
   const sup = filas[fCab - 1] || {}, maxCol = Math.max(...nums.flatMap(r => Object.keys(filas[r]).map(Number)));
-  let grupo = ''; const columnas = [];
-  const ev = /1/.test(nombreHoja) ? 1 : /2/.test(nombreHoja) ? 2 : /3/.test(nombreHoja) ? 3 : 1;
+  let grupo = '', cabArrastre = ''; const columnas = [];
+  const evHoja = EV_DE_TEXTO(nombreHoja) || (/1/.test(nombreHoja) ? 1 : /2/.test(nombreHoja) ? 2 : /3/.test(nombreHoja) ? 3 : null);
+  // evaluación por columna: rótulos «PRIMERA EVALUACIÓN»… en filas superiores (se arrastran a la derecha)
+  const evCol = {};
+  for (const r of nums.filter(r => r < fCab)) {
+    let actual = null;
+    for (let c = 1; c <= maxCol; c++) { const e = filas[r][c] != null ? EV_DE_TEXTO(String(filas[r][c])) : null; if (e) actual = e; if (actual && !evCol[c]) evCol[c] = actual; }
+  }
   for (let c = colNom + 1; c <= maxCol; c++) {
-    if (sup[c]) grupo = String(sup[c]);
+    if (sup[c] && !EV_DE_TEXTO(String(sup[c]))) grupo = String(sup[c]);
+    const ev = evHoja || evCol[c] || 1;
     const cab = filas[fCab][c] != null ? String(filas[fCab][c]).trim() : '';
     const valores = alumnos.map(a => filas[a.fila][c]).filter(v => typeof v === 'number' || (typeof v === 'string' && /^\d+([.,]\d+)?$/.test(v.trim())));
     if (!cab && !valores.length) continue;
@@ -152,8 +160,13 @@ export function analizarHoja(filas, nombreHoja = '') {
     let tipo = '';
     if (!calculada && valores.length) for (const [re, t] of TIPO_DE_CABECERA) if (re.test(grupo) || re.test(cab)) { tipo = t; break; }
     if (!calculada && valores.length && !tipo) tipo = 'examen';
-    if (/INICIAL/i.test(grupo + cab)) tipo = '';
-    columnas.push({ col: c, letra: colLetra(c), cab: cab || grupo, grupo, n: valores.length, tipo, ev });
+    // «EVALUACIÓN INICIAL» suele ocupar varias columnas con la cabecera solo en la primera.
+    if (cab) cabArrastre = cab;
+    if (/INICIAL/i.test(grupo + cab + (cab ? '' : cabArrastre))) tipo = '';
+    // Columnas de «hecho / no hecho» (solo 0 y 1): se pasan a 10 / 0.
+    const nv = valores.map(v => aNumero(v));
+    const escala = nv.length > 0 && nv.every(v => v === 0 || v === 1) ? 10 : 1;
+    columnas.push({ col: c, letra: colLetra(c), cab: cab || grupo, grupo, n: valores.length, tipo, ev, escala });
   }
   return { fCab, colNom, alumnos, columnas };
 }

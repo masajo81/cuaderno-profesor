@@ -172,6 +172,8 @@ ul.saberes li { margin: 4px 0; } ul.saberes li.sub { margin-left: 18px; list-sty
 .rub button.on { background: var(--acc); color: #fff; border-color: var(--acc); }
 .rub .np.on { background: var(--ko); color: #fff; border-color: var(--ko); }
 .rub-nota { min-width: 42px; text-align: right; font-size: 1.05rem; }
+tr.apagada td { opacity: .4; }
+.imp-archivo details { margin-top: 10px; } .imp-archivo summary { cursor: pointer; }
 .crit-sel { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .check { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; margin: 6px 0; }
 @media (max-width: 760px) { .rub-fila .nom { min-width: 100%; } .rub { margin-left: 0; } }

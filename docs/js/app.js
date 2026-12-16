@@ -5,8 +5,9 @@ import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
+import * as SIM from './simulacion.js';
 
-const VERSION = '0.4.2 Â· Fase 4';
+const VERSION = '0.4.3 Â· Fase 4';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -65,10 +66,10 @@ function activarDictado(root) {
   });
 }
 
-function elegirArchivo(accept = '') {
+function elegirArchivo(accept = '', multiple = false) {
   return new Promise(res => {
-    const inp = $('#file-in'); inp.value = ''; inp.accept = accept;
-    inp.onchange = () => res(inp.files[0] || null);
+    const inp = $('#file-in'); inp.value = ''; inp.accept = accept; inp.multiple = multiple;
+    inp.onchange = () => res(multiple ? [...inp.files] : (inp.files[0] || null));
     inp.click();
   });
 }
@@ -507,28 +508,48 @@ function fichaNotas(a) {
 
 // ---------- Importar Excel (se procesa en este dispositivo) ----------
 let IMP = null;
-function vImportar(claseId) {
-  const cl = M.get('clases', claseId);
-  if (!IMP || IMP.clase !== claseId || !cl) return cabecera('Importar Excel', '', `#clase/${encodeURIComponent(claseId)}`) + `<div class="card"><div class="vacio">Vuelve a la clase y pulsa <b>📥 Importar Excel</b>.</div></div>`;
-  const A = IMP.analisis;
+// Adivina la clase por el nombre del archivo (p. ej. «3º A_26-27.xlsx», «BAC_1º E…», «HART_…»).
+function claseDeArchivo(nombre) {
+  const n = EV.sinTildes(nombre), cls = clasesCurso();
+  const por = re => cls.find(c => re.test(EV.sinTildes(c.id + ' ' + c.nombre)));
+  if (/hart|arte/.test(n)) return por(/hart|arte/)?.id;
+  if (/bac.*1|1º? ?e|hmc|contempor/.test(n)) return por(/hmc|contempor/)?.id;
+  const m = n.match(/3\s*[ºo.]?\s*(?:eso\s*)?([a-e])(?![a-z])/); if (m) return por(new RegExp(`geh-3${m[1]}`))?.id;
+  return '';
+}
+function vImportar() {
+  const volver = IMP?.volver ? `#clase/${encodeURIComponent(IMP.volver)}` : '#clases';
+  if (!IMP) return cabecera('Importar Excel', '', volver) + `<div class="card"><div class="vacio">Vuelve a una clase y pulsa <b>📥 Importar Excel</b>.</div></div>`;
   const opTipo = t => `<option value="">— ignorar —</option>${Object.entries(EV.TIPOS).map(([k, v]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${v}</option>`).join('')}`;
-  const existentes = alumnosClase(cl), clave = x => EV.sinTildes(x);
-  const mapa = new Set(existentes.filter(x => !x.ficticio).map(x => clave(`${x.apellidos}, ${x.nombre}`)));
-  const nuevos = A ? A.alumnos.filter(x => !mapa.has(clave(x.nombre))).length : 0;
-  return cabecera(`📥 Importar · ${h(cl.corto || cl.nombre)}`, '', `#clase/${encodeURIComponent(claseId)}`) + `
-    <div class="card"><p class="small">Archivo: <b>${h(IMP.archivo)}</b>. Se lee <b>solo en este dispositivo</b>; no se envía a ningún sitio.</p>
-      <label class="campo">Hoja</label><select id="imp-hoja">${IMP.hojas.map((s, i) => `<option value="${i}" ${i === IMP.hoja ? 'selected' : ''}>${h(s.nombre)}</option>`).join('')}</select>
-      ${!A ? '<div class="aviso ko"><span>En esta hoja no encuentro la fila de cabecera con «ALUMNOS/AS». Elige otra hoja de calificaciones.</span></div>' : `
-      <div class="fila" style="flex-wrap:wrap;margin-top:8px"><label class="campo no">Evaluación</label><select id="imp-ev">${[1, 2, 3].map(e => `<option ${e === A.ev ? 'selected' : ''}>${e}</option>`).join('')}</select>
-      ${cl.grupos.length > 1 ? `<label class="campo no">Alumnado nuevo al grupo</label><select id="imp-grupo">${cl.grupos.map(g => `<option value="${g}">${h(M.get('grupos', g)?.nombre)}</option>`).join('')}</select>` : ''}</div>
-      <p class="small">👥 ${A.alumnos.length} alumnos en la hoja · ${A.alumnos.length - nuevos} ya en el cuaderno · <b>${nuevos} nuevos</b>.</p>
-      ${existentes.some(x => x.ficticio) ? `<label class="check"><input type="checkbox" id="imp-fict" checked> Borrar el alumnado ficticio de ${h(cl.grupos.map(g => M.get('grupos', g)?.nombre).join(' y '))}</label>` : ''}`}
-    </div>
-    ${A ? `<div class="card" style="overflow-x:auto"><h2>Columnas con notas</h2><p class="muted small">Revisa el tipo de cada columna. Las de MEDIA, NOTA o TOTAL se ignoran: la app las calcula sola.</p>
-      <table class="tabla"><thead><tr><th>Col.</th><th class="izq">Cabecera</th><th>Notas</th><th>Tipo</th></tr></thead><tbody>
-      ${A.columnas.map((c, i) => `<tr><td>${c.letra}</td><td class="izq">${h(c.cab)}${c.grupo && c.grupo !== c.cab ? ` <span class="muted small">(${h(c.grupo)})</span>` : ''}</td><td>${c.n}</td><td><select class="imp-tipo" data-i="${i}">${opTipo(c.tipo)}</select></td></tr>`).join('')}
-      </tbody></table>
-      <button class="btn ancho" data-act="impConfirmar" data-clase="${claseId}" style="margin-top:12px">Importar alumnado y notas</button></div>` : ''}`;
+  const clave = x => EV.sinTildes(x);
+  const tarjetas = IMP.archivos.map((f, fi) => {
+    const cl = M.get('clases', f.clase);
+    const existentes = cl ? alumnosClase(cl) : [];
+    const mapa = new Set(existentes.filter(x => !x.ficticio).map(x => clave(`${x.apellidos}, ${x.nombre}`)));
+    const hojas = f.hojas.filter(x => x.A);
+    const alumnos = hojas[0]?.A.alumnos || [];
+    const nuevos = alumnos.filter(x => !mapa.has(clave(x.nombre))).length;
+    return `<div class="card imp-archivo" data-fi="${fi}" style="overflow-x:auto">
+      <h2>📄 ${h(f.nombre)}</h2>
+      <div class="fila" style="flex-wrap:wrap"><label class="campo no">Clase</label>
+        <select class="imp-clase" data-fi="${fi}"><option value="">— no importar —</option>${clasesCurso().map(c => `<option value="${c.id}" ${c.id === f.clase ? 'selected' : ''}>${h(c.nombre)}</option>`).join('')}</select>
+        ${cl?.grupos.length > 1 ? `<label class="campo no">Alumnado nuevo a</label><select class="imp-grupo" data-fi="${fi}">${cl.grupos.map(g => `<option value="${g}">${h(M.get('grupos', g)?.nombre)}</option>`).join('')}</select>` : ''}</div>
+      ${!hojas.length ? '<div class="aviso ko"><span>No encuentro ninguna hoja con la cabecera «ALUMNOS/AS».</span></div>' : `
+      <p class="small">👥 ${alumnos.length} alumnos · ${alumnos.length - nuevos} ya en el cuaderno · <b>${nuevos} nuevos</b>${existentes.some(x => x.ficticio) ? ' · se borrará el alumnado ficticio' : ''}.</p>
+      ${hojas.map(hj => `<details ${hj.A.columnas.some(c => c.tipo && IMP.evs.includes(c.ev)) ? 'open' : ''}><summary><b>Hoja «${h(hj.nombre)}»</b> <span class="muted small">(${hj.A.columnas.filter(c => c.tipo).length} columnas con notas)</span></summary>
+        <table class="tabla"><thead><tr><th>Col.</th><th class="izq">Cabecera</th><th>Notas</th><th>Ev.</th><th>Tipo</th></tr></thead><tbody>
+        ${hj.A.columnas.map((c, ci) => `<tr class="${IMP.evs.includes(c.ev) ? '' : 'apagada'}"><td>${c.letra}</td><td class="izq">${h(c.cab)}${c.grupo && c.grupo !== c.cab ? ` <span class="muted small">(${h(c.grupo)})</span>` : ''}${c.escala === 10 ? ' <span class="chip" title="Solo hay 0 y 1: se pasa a 0 / 10">0/1 → 0/10</span>' : ''}</td><td>${c.n}</td>
+          <td><select class="imp-ev" data-fi="${fi}" data-hj="${hj.i}" data-ci="${ci}">${[1, 2, 3].map(e => `<option ${e === c.ev ? 'selected' : ''}>${e}</option>`).join('')}</select></td>
+          <td><select class="imp-tipo" data-fi="${fi}" data-hj="${hj.i}" data-ci="${ci}">${opTipo(c.tipo)}</select></td></tr>`).join('')}
+        </tbody></table></details>`).join('')}`}
+    </div>`;
+  }).join('');
+  return cabecera('📥 Importar mis Excel', '', volver) + `
+    <div class="card"><p class="small">Los archivos se leen <b>solo en este dispositivo</b>: no se envían a ningún sitio. Después todo queda cifrado en tu cuaderno.</p>
+      <p class="small">Evaluaciones que se importan: ${[1, 2, 3].map(e => `<label class="check"><input type="checkbox" class="imp-evs" value="${e}" ${IMP.evs.includes(e) ? 'checked' : ''}> ${e}.ª</label>`).join(' ')}</p>
+      <p class="muted small">Revisa la clase de cada archivo y el tipo de cada columna. MEDIA, NOTA y TOTAL se ignoran: la app las calcula. Si vuelves a importar, se actualizan las mismas pruebas (no se duplican).</p></div>
+    ${tarjetas}
+    <div class="card"><button class="btn ancho" data-act="impConfirmar">Importar alumnado y notas</button></div>`;
 }
 async function formPrueba(p) {
   const cl = M.get('clases', p.clase), cur = CU.curriculoDe(cl?.materia);
@@ -761,6 +782,18 @@ function vAjustes() {
       </div>
       <p class="muted small">Se guardan cifradas dentro del cuaderno y pasan al móvil con Enviar/Traer.</p>
     </div>
+    <div class="card"><h2>📥 Alumnado y notas de mis Excel</h2>
+      <p class="small">Elige a la vez todos los Excel de «Faltas y notas». La app reconoce cada grupo por el nombre del archivo, trae el alumnado real (y borra el ficticio) y las notas de las evaluaciones que marques.</p>
+      <button class="btn mini no" data-act="importarExcel">📥 Importar mis Excel</button>
+      <p class="muted small">Se procesan solo en este dispositivo.</p>
+    </div>
+    <div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
+      <p class="small">Rellena el diario desde el ${fechaCorta(curso()?.inicio || '2026-09-14')} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema, en 1.º Bach cada dos temas y en Arte tres exámenes (el de Románico y Gótico, el jueves 17/12).</p>
+      ${M.all('sesiones', s => s.sim).length ? `<p class="small">✅ Simulación activa: ${M.all('sesiones', s => s.sim).length} sesiones.</p>` : ''}
+      <div class="fila" style="flex-wrap:wrap"><button class="btn mini no" data-act="simular">🧪 ${M.all('sesiones', s => s.sim).length ? 'Rehacer' : 'Hacer'} simulación</button>
+      ${M.all('sesiones', s => s.sim).length ? '<button class="btn mini peligro no" data-act="borrarSim">Borrar simulación</button>' : ''}</div>
+      <p class="muted small">Tus anotaciones reales no se tocan. Supone no lectivos el 12/10, 2/11, 7/12 y 8/12.</p>
+    </div>
     <div class="card"><h2>🔐 Seguridad</h2>
       <label class="campo">Bloquear tras</label>
       <select id="sel-bloqueo">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === ajustes.bloqueoMin ? 'selected' : ''}>${m} minutos sin uso</option>`).join('')}</select>
@@ -781,7 +814,13 @@ function vAjustes() {
 document.addEventListener('change', async e => {
   if (e.target.id === 'sel-curso') { cursoId = e.target.value; await kvSet('cursoActivo', cursoId); toast('Curso activo: ' + cursoId); }
   if (e.target.id === 'sel-bloqueo') { ajustes.bloqueoMin = Number(e.target.value); await kvSet('ajustes', ajustes); toast('Guardado.'); }
-  if (e.target.id === 'imp-hoja' && IMP) { IMP.hoja = Number(e.target.value); await analizarImp(); pintar(); }
+  if (IMP && e.target.matches('.imp-clase')) { IMP.archivos[e.target.dataset.fi].clase = e.target.value; pintar(); }
+  if (IMP && e.target.matches('.imp-grupo')) IMP.archivos[e.target.dataset.fi].grupo = e.target.value;
+  if (IMP && e.target.matches('.imp-tipo, .imp-ev')) {
+    const { fi, hj, ci } = e.target.dataset, col = IMP.archivos[fi].hojas[hj].A.columnas[ci];
+    if (e.target.matches('.imp-tipo')) col.tipo = e.target.value; else { col.ev = Number(e.target.value); pintar(); }
+  }
+  if (IMP && e.target.matches('.imp-evs')) { IMP.evs = [...document.querySelectorAll('.imp-evs:checked')].map(x => Number(x.value)); pintar(); }
   if (e.target.classList.contains('nota-in')) guardarNotaInput(e.target);
 });
 function guardarNotaInput(inp) {
@@ -801,10 +840,19 @@ document.addEventListener('keydown', e => {
   const ins = [...document.querySelectorAll('.nota-in')], i = ins.indexOf(e.target);
   (ins[i + 1] || e.target).focus(); ins[i + 1]?.select();
 });
-async function analizarImp() {
-  const hoja = IMP.hojas[IMP.hoja];
-  IMP.filas = await hoja.leer();
-  IMP.analisis = EV.analizarHoja(IMP.filas, hoja.nombre);
+// Lee varios Excel y analiza sus hojas de calificaciones (en este dispositivo).
+async function prepararImportacion(files, claseDefecto) {
+  const archivos = [];
+  for (const f of files) {
+    const hojas = await EV.abrirExcel(f), res = [];
+    for (const [i, s] of hojas.entries()) {
+      if (!/calific/i.test(s.nombre)) continue;
+      const filas = await s.leer(), A = EV.analizarHoja(filas, s.nombre === 'Calificaciones' || /^\s*calificaciones\s*$/i.test(s.nombre) ? '' : s.nombre);
+      res.push({ i: res.length, nombre: s.nombre.trim(), filas, A });
+    }
+    archivos.push({ nombre: f.name, hojas: res, clase: (files.length === 1 && claseDefecto) || claseDeArchivo(f.name) || claseDefecto || '' });
+  }
+  return archivos;
 }
 
 // ======================================================================
@@ -915,6 +963,13 @@ const ACCIONES = {
   },
   tutoria({ id }) { const g = M.get('grupos', id); M.put('grupos', { ...g, tutoria: !g.tutoria }); router(); },
 
+  simular() {
+    if (!M.all('curriculo', x => x.curso === cursoId).length && !confirm('No hay programaciones cargadas: las unidades saldrán sin título. ¿Seguir?')) return;
+    const r = SIM.simular(cursoId, M.iso(new Date()));
+    toast('Simulación hecha: ' + r.map(x => `${x.clase} ${x.sesiones}`).join(' · '), 6000); pintar();
+  },
+  borrarSim() { if (!confirm('¿Borrar todas las sesiones simuladas?')) return; SIM.borrarSimulacion(); toast('Simulación borrada.'); pintar(); },
+
   // ---- notas ----
   evSel({ e }) { evSel = Number(e); pintar(); },
   async nuevaPrueba({ clase }) { await formPrueba({ clase, ev: evSel, tipo: 'examen', fecha: M.iso(new Date()), criterios: [] }); },
@@ -939,41 +994,49 @@ const ACCIONES = {
   },
   np({ p, al }) { const c = EV.calif(p, al); EV.ponerNota(p, al, c?.np ? null : { np: true, rub: null, nota: null }); pintar(); },
   async importarExcel({ clase }) {
-    const f = await elegirArchivo('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); if (!f) return;
+    const files = await elegirArchivo('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', true); if (!files?.length) return;
     try {
-      const hojas = await EV.abrirExcel(f);
-      let i = hojas.findIndex(s => new RegExp(`Calificaciones\\s*${evSel || 1}`, 'i').test(s.nombre));
-      if (i < 0) i = Math.max(0, hojas.findIndex(s => /Calificaciones/i.test(s.nombre)));
-      IMP = { clase, archivo: f.name, hojas, hoja: i };
-      await analizarImp();
-      location.hash = 'importar/' + encodeURIComponent(clase);
+      IMP = { volver: clase || null, evs: [1, 2], archivos: await prepararImportacion(files, clase) };
+      location.hash = 'importar';
     } catch (e) { toast('No se pudo leer el Excel: ' + e.message, 5000); }
   },
-  impConfirmar({ clase }) {
-    const cl = M.get('clases', clase), A = IMP?.analisis; if (!A) return;
-    const ev = Number($('#imp-ev').value), grupo = $('#imp-grupo')?.value || cl.grupos[0];
-    const tipos = [...document.querySelectorAll('.imp-tipo')].map(s => s.value);
-    if ($('#imp-fict')?.checked) for (const g of cl.grupos) for (const a of alumnosDe(g).filter(a => a.ficticio)) M.borrar('alumnos', a.id);
+  impConfirmar() {
+    if (!IMP) return;
     const clave = x => EV.sinTildes(x);
-    const ya = {}; for (const a of alumnosClase(cl)) ya[clave(`${a.apellidos}, ${a.nombre}`)] = a.id;
-    let nNuevos = 0, nNotas = 0;
-    const ids = A.alumnos.map(x => {
-      const k = clave(x.nombre); if (ya[k]) return ya[k];
-      const [ap, no] = x.nombre.includes(',') ? x.nombre.split(',').map(s => s.trim()) : ['', x.nombre];
-      const a = M.put('alumnos', { grupo, apellidos: titulo(ap), nombre: titulo(no) }, { silencioso: true });
-      ya[k] = a.id; nNuevos++; return a.id;
-    });
-    const hojaN = EV.sinTildes(IMP.hojas[IMP.hoja].nombre).replace(/[^a-z0-9]/g, '');
-    A.columnas.forEach((c, i) => {
-      if (!tipos[i]) return;
-      const pid = `${clase}|xl|${hojaN}|${c.letra}`;
-      M.put('pruebas', { ...(M.get('pruebas', pid) || { criterios: [], fecha: '' }), id: pid, clase, ev, tipo: tipos[i], nombre: c.cab || c.letra, origen: 'excel' }, { silencioso: true });
-      A.alumnos.forEach((x, j) => { const n = EV.aNumero(IMP.filas[x.fila][c.col]); if (n != null && n >= 0 && n <= 10) { EV.ponerNota(pid, ids[j], { nota: n, np: false, rub: null }); nNotas++; } });
-    });
+    let nNuevos = 0, nNotas = 0, nPruebas = 0, nArch = 0, ultima = '';
+    for (const f of IMP.archivos) {
+      const cl = M.get('clases', f.clase); if (!cl) continue;
+      const hojas = f.hojas.filter(x => x.A); if (!hojas.length) continue;
+      nArch++; ultima = cl.id;
+      for (const g of cl.grupos) for (const a of alumnosDe(g).filter(a => a.ficticio)) M.borrar('alumnos', a.id);
+      const grupo = f.grupo || cl.grupos[0];
+      const ya = {}; for (const a of alumnosClase(cl)) ya[clave(`${a.apellidos}, ${a.nombre}`)] = a.id;
+      for (const hj of hojas) {
+        const A = hj.A;
+        const ids = A.alumnos.map(x => {
+          const k = clave(x.nombre); if (ya[k]) return ya[k];
+          const [ap, no] = x.nombre.includes(',') ? x.nombre.split(',').map(s => s.trim()) : ['', x.nombre];
+          const a = M.put('alumnos', { grupo, apellidos: titulo(ap), nombre: titulo(no) }, { silencioso: true });
+          ya[k] = a.id; nNuevos++; return a.id;
+        });
+        const hojaN = clave(hj.nombre).replace(/[^a-z0-9]/g, '');
+        for (const c of A.columnas) {
+          if (!c.tipo || !IMP.evs.includes(c.ev)) continue;
+          const pid = `${cl.id}|xl|${hojaN}|${c.letra}`;
+          M.put('pruebas', { ...(M.get('pruebas', pid) || { criterios: [], fecha: '' }), id: pid, clase: cl.id, ev: c.ev, tipo: c.tipo, nombre: c.cab || c.letra, origen: 'excel' }, { silencioso: true });
+          nPruebas++;
+          A.alumnos.forEach((x, j) => {
+            const v = EV.aNumero(hj.filas[x.fila][c.col]); if (v == null) return;
+            const n = v * (c.escala || 1);
+            if (n >= 0 && n <= 10) { EV.ponerNota(pid, ids[j], { nota: EV.r2(n), np: false, rub: null }); nNotas++; }
+          });
+        }
+      }
+    }
     M.tocar();
-    evSel = ev; tabClase = 'notas'; IMP = null;
-    toast(`Importado: ${nNuevos} alumnos nuevos y ${nNotas} notas.`, 5000);
-    location.hash = 'clase/' + encodeURIComponent(clase);
+    const volver = IMP.volver || ultima; evSel = IMP.evs[0] || 1; tabClase = 'notas'; IMP = null;
+    toast(`Importado: ${nArch} archivos · ${nNuevos} alumnos nuevos · ${nPruebas} pruebas · ${nNotas} notas.`, 6000);
+    location.hash = volver ? 'clase/' + encodeURIComponent(volver) : 'clases';
   },
 
   unidad({ clase, n, e }) { CU.marcarUnidad(clase, Number(n), e); pintar(); },
