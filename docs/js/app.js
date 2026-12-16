@@ -4,7 +4,7 @@ import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 
-const VERSION = '0.1 · Fase 1';
+const VERSION = '0.1.1 · Fase 1';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -202,7 +202,7 @@ M.onChange(() => { ST.programarGuardado(); });
 
 const cabecera = (titulo, extra = '', atras = '') => `
   <div class="cabecera">
-    ${atras ? `<a class="icono" href="${atras}" title="Volver">←</a>` : ''}
+    ${atras ? `<a class="icono" href="${atras}" title="Volver">←</a>` : '<img class="logo-cab" src="img/logo-ms.png" alt="">'}
     <h1>${titulo}</h1>
     <div class="der">${extra}<button id="estado"></button></div>
   </div>`;
@@ -483,6 +483,7 @@ function vAjustes() {
         <button class="btn mini peligro no" data-act="borrarTodo">Borrar datos de este dispositivo</button>
       </div>
       <p class="muted small">Versión ${VERSION}. Los datos solo se guardan en este dispositivo y en tu OneDrive, siempre cifrados.</p>
+      <div class="fila" style="margin-top:12px;align-items:center"><img src="img/logo-ms.png" alt="MS Historia" style="width:64px;flex:none"><img src="img/logo-ies.png" alt="IES Zorrilla Valladolid" style="max-width:240px;width:100%"></div>
     </div>`;
 }
 document.addEventListener('change', async e => {

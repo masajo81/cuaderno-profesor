@@ -1,13 +1,15 @@
 {
-  "name": "Cuaderno del profesor",
-  "short_name": "Cuaderno",
+  "name": "Cuaderno del profesor · MS Historia",
+  "short_name": "Cuaderno MS",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#142338",
-  "theme_color": "#142338",
+  "background_color": "#3a3a3a",
+  "theme_color": "#3a3a3a",
   "lang": "es",
   "icons": [
-    { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -3,32 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#142338">
+<meta name="theme-color" content="#3a3a3a">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icono.svg">
-<link rel="apple-touch-icon" href="icono.svg">
+<link rel="icon" type="image/png" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
-<title>Cuaderno del profesor</title>
+<title>Cuaderno del profesor · MS Historia</title>
 </head>
 <body>
   <div id="bloqueo">
     <div class="caja">
-      <img src="icono.svg" alt="">
+      <img class="logo-ms" src="img/logo-ms.png" alt="MS Historia">
       <h1>Cuaderno del profesor</h1>
       <p class="muted small" id="bloqueo-sub">Cargando…</p>
       <div id="bloqueo-cuerpo"></div>
+      <img class="logo-ies" src="img/logo-ies.png" alt="IES Zorrilla Valladolid">
     </div>
   </div>
 
   <div id="app" class="hidden">
     <nav id="nav">
-      <div class="marca"><img src="icono.svg" alt=""> Cuaderno</div>
+      <div class="marca"><img src="img/logo-ms.png" alt=""><span>Cuaderno<small>MS Historia</small></span></div>
       <a href="#hoy" data-v="hoy"><span class="ico">📅</span><span>Hoy</span></a>
       <a href="#clases" data-v="clases"><span class="ico">📚</span><span>Clases</span></a>
       <a href="#grupos" data-v="grupos"><span class="ico">👥</span><span>Grupos</span></a>
       <a href="#horario" data-v="horario"><span class="ico">🗓️</span><span>Horario</span></a>
       <a href="#ajustes" data-v="ajustes"><span class="ico">⚙️</span><span>Ajustes</span></a>
+      <div class="centro"><img src="img/logo-ies.png" alt="IES Zorrilla Valladolid"></div>
       <div class="pie" id="version"></div>
     </nav>
     <main id="vista"></main>
