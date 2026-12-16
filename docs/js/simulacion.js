@@ -18,21 +18,31 @@ const ACTIVIDADES = {
 //  uds: [unidad, peso en sesiones]
 //  examenes: [[unidades], nombre, opciones?]  · opciones.fecha = día exacto · opciones.despues = primer día lectivo tras esa fecha
 //  sa: situaciones de aprendizaje con días fijos
+//  Fechas reales tomadas del calendario de Outlook del profesor (15/09-31/12/2026). Una fecha puede depender de la clase: { 'GEH-3A': … }.
+//  fijos: sesiones con fecha (exámenes de mapas…) que no cierran unidad
 const PLAN = {
   GEH: {
     uds: [[0, 3], [1, 9], [2, 10], [3, 8]],
-    examenes: [[[0], 'Examen T0'], [[1], 'Examen T1'], [[2], 'Examen T2', { despues: '2026-11-27' }], [[3], 'Examen T3']],
+    examenes: [[[0], 'Examen T0'], [[1], 'Examen T1'], [[2], 'Examen T2', { despues: '2026-11-27' }],
+      [[3], 'Examen T3', { fecha: { 'GEH-3D': '2026-12-16', 'GEH-3E': '2026-12-17', 'GEH-3A': '2026-12-18' } }]],
+    fijos: [
+      { nombre: '🗺️ Examen de mapa: España político', unidad: 2, fecha: { 'GEH-3E': '2026-10-22', 'GEH-3A': '2026-10-23', 'GEH-3D': '2026-10-23' } },
+      { nombre: '🗺️ Examen de mapa: Europa', unidad: 2, fecha: { 'GEH-3E': '2026-10-28', 'GEH-3D': '2026-10-28', 'GEH-3A': '2026-10-29' } }],
     sa: [{ nombre: '¿Quién manda aquí?', unidad: 2, desde: '2026-11-23', hasta: '2026-11-27', sesiones: [
       'Quién decide qué: centro, ayuntamiento, Junta de Castilla y León, Estado y UE',
       'Partidos, programas y campaña: analizamos propuestas y propaganda',
       'Simulacro de votación, recuento y debate final'] }]
   },
-  HMC: { uds: [[1, 5], [2, 8], [3, 7], [4, 8], [5, 7]], examenes: [[[1, 2], 'Examen T1-2 (Antiguo Régimen y Revoluciones)'], [[3, 4], 'Examen T3-4 (Rev. Industrial e Imperialismo)']] },
+  HMC: { uds: [[1, 5], [2, 8], [3, 7], [4, 8], [5, 7]],
+    examenes: [[[1, 2], 'Examen T1-2 (Antiguo Régimen y Revoluciones)', { fecha: '2026-10-22' }], [[3, 4], 'Examen T3-4 (Rev. Industrial e Imperialismo)', { fecha: '2026-11-25' }]] },
   HART: {
     uds: [[1, 2], [2, 2], [3, 6], [4, 4], [5, 4], [6, 6], [7, 5]],
-    examenes: [[[1, 2, 3], 'Examen T1-3 (Introducción, Prehistoria, Egipto y Clásico)'], [[4, 5], 'Examen T4-5 (Paleocristiano, Bizantino y Prerrománico)'], [[6, 7], 'Examen T6-7 (Románico y Gótico)', { fecha: '2026-12-17' }]]
+    examenes: [[[1, 2, 3], 'Examen T1-3 (Introducción, Prehistoria, Egipto y Clásico)'],
+      [[4, 5], 'Examen T4-5 (Paleocristiano, Bizantino y Prerrománico)', { partes: [['PE · teoría', '2026-11-05'], ['PP · práctica', '2026-11-09']] }],
+      [[6, 7], 'Examen T6-7 (Románico y Gótico)', { partes: [['PE · teoría', '2026-12-17'], ['PP · comentario', '2026-12-21']] }]]
   }
 };
+const fechaDe = (f, cl) => !f ? null : typeof f === 'string' ? f : f[cl.id.split(':').pop()] || null;
 
 export function borrarSimulacion() {
   for (const col of ['sesiones', 'tareas', 'pruebas', 'calendario']) for (const r of M.all(col, r => r.sim)) M.borrar(col, r.id);
@@ -65,14 +75,20 @@ export function simular(cursoId, hoy, fechasExamen = {}) {
       let k = 0;
       huecos.forEach((hu, i) => { if (k < sa.sesiones.length && hu.fecha >= sa.desde && hu.fecha <= sa.hasta && !ocupado[i]) ocupado[i] = { tipo: 'sa', sa, k: k++ }; });
     }
+    // fijos (exámenes de mapas…) en su día
+    for (const fx of plan.fijos || []) {
+      const f = fechaDe(fx.fecha, cl); if (!f) continue;
+      const i = huecos.findIndex((hu, j) => hu.fecha === f && !ocupado[j]); if (i >= 0) ocupado[i] = { tipo: 'fijo', fx };
+    }
     // 2) secuencia de unidades y exámenes; los exámenes con fecha se anclan
     const seq = [];
     for (const [n, w] of plan.uds) {
       seq.push({ tipo: 'ud', n, w });
       const ex = plan.examenes.find(e => e[0].at(-1) === n);
       if (ex) {
-        const op = { ...(ex[2] || {}) }; const real = fechasExamen[cl.id]?.[ex[1]]; if (real) { op.fecha = real; delete op.despues; }
-        seq.push({ tipo: 'ex', uds: ex[0], nombre: ex[1], ...op });
+        const op = { ...(ex[2] || {}) }; const real = fechasExamen[cl.id]?.[ex[1]]; if (real) { op.fecha = real; delete op.despues; delete op.partes; }
+        if (op.partes) for (const [parte, f] of op.partes) seq.push({ tipo: 'ex', uds: ex[0], nombre: `${ex[1]} · ${parte}`, fecha: f });
+        else seq.push({ tipo: 'ex', uds: ex[0], nombre: ex[1], fecha: fechaDe(op.fecha, cl), despues: op.despues });
       }
     }
     for (const s of seq.filter(s => s.tipo === 'ex' && (s.fecha || s.despues))) {
@@ -109,10 +125,12 @@ export function simular(cursoId, hoy, fechasExamen = {}) {
       if (M.all('sesiones', x => !x.sim && x.clase === cl.id && x.fecha === hu.fecha && String(x.franja) === String(hu.franja)).length) return;
       let ses;
       if (o.tipo === 'ud') {
-        const { s, k, de } = o, sig = seq[seq.indexOf(s) + 1], sigEx = sig?.tipo === 'ex' ? sig : null;
+        const { s, k, de } = o, sig = seq[seq.indexOf(s) + 1], sigEx = sig?.tipo === 'ex' ? { ...sig, nombre: sig.nombre.replace(/ · (PE|PP).*$/, '') } : null;
         const actividad = k === 1 ? 'Presentación y conocimientos previos' : (k === de && sigEx) ? 'Repaso y dudas para el examen' : act[nAct++ % act.length];
         ses = { hecho: `UD ${s.n}. ${titulo(s.n)} — sesión ${k} de ${de}\n💡 ${actividad} (propuesta)`, pendiente: k === de ? (sigEx ? sigEx.nombre : 'Empezar la siguiente unidad') : '', unidad: s.n };
         ultimaUd = s.n;
+      } else if (o.tipo === 'fijo') {
+        ses = { hecho: o.fx.nombre, pendiente: 'Corregir', unidad: o.fx.unidad };
       } else if (o.tipo === 'ex') {
         ses = { hecho: `📝 ${o.s.nombre}`, pendiente: 'Corregir y devolver el examen', unidad: o.s.uds.at(-1) };
       } else {
@@ -122,7 +140,10 @@ export function simular(cursoId, hoy, fechasExamen = {}) {
       nSes++;
     });
     // 5) avance: unidades con examen hecho = hechas; la última trabajada sin examen = actual
-    const exHechos = new Set(seq.filter(s => s.tipo === 'ex' && ocupado.some(o => o?.tipo === 'ex' && o.s === s)).flatMap(s => s.uds));
+    const hecho = s => ocupado.some(o => o?.tipo === 'ex' && o.s === s);
+    const exs = seq.filter(s => s.tipo === 'ex');   // un examen en dos partes (PE + PP) cuenta cuando están las dos
+    const exHechos = new Set(exs.filter(s => exs.filter(x => x.uds === s.uds).every(hecho)).flatMap(s => s.uds));
+    if (ultimaUd == null || exHechos.has(ultimaUd)) { const pend = exs.find(s => !exHechos.has(s.uds[0]) && exs.filter(x => x.uds === s.uds).some(hecho)); if (pend) ultimaUd = pend.uds.at(-1); }
     const hechas = plan.uds.map(([n]) => n).filter(n => exHechos.has(n));
     const actual = ultimaUd != null && !exHechos.has(ultimaUd) ? ultimaUd : null;
     M.put('avance', { id: cl.id, hechas, actual, sim: true }, { silencioso: true });

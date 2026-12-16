@@ -8,7 +8,7 @@ import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 
-const VERSION = '0.6.1 · Fase 5';
+const VERSION = '0.6.2 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
