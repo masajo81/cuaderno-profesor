@@ -109,8 +109,8 @@ function formEntrar(msg) {
 function formBienvenida() {
   $('#bloqueo-sub').textContent = 'Bienvenido. Elige cómo empezar en este dispositivo.';
   const otro = ST.esPC
-    ? `<button class="btn sec ancho" id="b-otro">📂 Conectar carpeta de OneDrive</button>`
-    : `<button class="btn sec ancho" id="b-otro">📂 Abrir cuaderno.txt de OneDrive</button>`;
+    ? `<button type="button" class="btn sec ancho" id="b-otro">📂 Conectar carpeta de OneDrive</button>`
+    : `<button type="button" class="btn sec ancho" id="b-otro">📂 Abrir cuaderno.txt de OneDrive</button>`;
   $('#bloqueo-cuerpo').innerHTML = `
     <form id="f-nuevo">
       <label class="campo">Contraseña del cuaderno</label>
@@ -122,7 +122,7 @@ function formBienvenida() {
       <button class="btn ancho" value="nuevo">Empezar de cero</button>
       <div class="sep">— ¿Ya usas el cuaderno en otro dispositivo? —</div>
       ${otro}
-      <p class="muted small">Escribe arriba tu contraseña de siempre y pulsa este botón.</p>
+      <p class="muted small">Escribe tu contraseña de siempre en el <b>primer campo</b> (no hace falta repetirla) y pulsa este botón.</p>
     </form>`;
   const f = $('#f-nuevo');
   f.onsubmit = async e => {
