@@ -94,14 +94,16 @@ export async function traerDeCarpeta(pedirPass) {
   return total;
 }
 
-export async function leerConfigHorario() {
+export async function leerConfig(prefijo) {
   if (!listo()) return null;
   try {
     const cfg = await sub('config', false);
-    for await (const [n, h] of cfg.entries()) if (h.kind === 'file' && /^horario_.*\.json$/i.test(n)) return JSON.parse(await leerTexto(cfg, n));
+    const re = new RegExp(`^${prefijo}_.*\\.json$`, 'i');
+    for await (const [n, h] of cfg.entries()) if (h.kind === 'file' && re.test(n)) return JSON.parse(await leerTexto(cfg, n));
   } catch { /* no hay carpeta config */ }
   return null;
 }
+export const leerConfigHorario = () => leerConfig('horario');
 
 async function copiaSeguridad(texto) {
   const copias = await sub('copias');

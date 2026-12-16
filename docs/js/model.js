@@ -1,7 +1,7 @@
 // Modelo de datos. Cada registro lleva id y "mod" (última modificación).
 // Al sincronizar dos dispositivos gana siempre la versión más reciente de cada registro.
 // Los borrados se marcan (del: true) para que también se sincronicen.
-export const COLS = ['cursos', 'materias', 'grupos', 'clases', 'horario', 'alumnos', 'sesiones', 'notas', 'tareas', 'calendario'];
+export const COLS = ['cursos', 'materias', 'grupos', 'clases', 'horario', 'alumnos', 'sesiones', 'notas', 'tareas', 'calendario', 'curriculo', 'avance'];
 
 export let S = vacio();
 const listeners = new Set();

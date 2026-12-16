@@ -136,6 +136,17 @@ textarea { min-height: 84px; resize: vertical; }
 .punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 @media (max-width: 760px) { .al-fila .nom { min-width: 100%; } .b-est, .b-marca { min-width: 40px; height: 40px; } }
 
+/* ---------- Fase 3: programación ---------- */
+.trim { margin: 16px 0 4px; font-size: .95rem; color: var(--acc); }
+.ud.actual { background: var(--acc-soft); border-left: 4px solid var(--acc); }
+.ud.hecha .nom { color: var(--muted); }
+.ud.hecha .num { background: #2f7d5b; color: #fff; }
+.ud .botones { display: flex; gap: 4px; }
+.barra { height: 8px; background: #eef0f4; border-radius: 6px; overflow: hidden; margin: 6px 0 4px; }
+.barra span { display: block; height: 100%; background: var(--acc); }
+.tabla .izq { text-align: left !important; }
+.tabla.crit td { vertical-align: top; }
+
 /* ---------- horario semanal ---------- */
 .semana { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
 .semana th { font-size: .85rem; color: var(--muted); font-weight: 600; padding: 4px; }

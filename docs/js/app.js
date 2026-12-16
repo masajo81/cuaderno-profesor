@@ -1,10 +1,11 @@
-﻿import * as C from './crypto.js';
+import * as C from './crypto.js';
 import * as M from './model.js';
 import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
+import * as CU from './curriculo.js';
 
-const VERSION = '0.2.0 · Fase 2';
+const VERSION = '0.3.0 Â· Fase 3';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -354,6 +355,7 @@ function tarjetaClase(e, fr, f, marca) {
       <button class="icono" data-href="clase/${encodeURIComponent(cl.id)}" title="Abrir clase">›</button></div>
     </div>
     <div class="recuerdo">
+      ${(() => { const cu = CU.curriculoDe(cl.materia), a = CU.avanceDe(cl.id); const u = cu?.unidades?.find(x => x.n === a.actual); return u ? `<div class="small">📚 <b>UD ${u.n}</b> · ${h(u.titulo)}</div>` : ''; })()}
       ${entregas.map(t => `<div class="pend"><b>📌 Entregan hoy:</b> ${br(t.texto)}</div>`).join('')}
       ${hoy?.asis ? `<div class="muted small">🙋 ${resumenAsis(hoy, al)}</div>` : ''}
       ${prev ? `${prev.hecho ? `<div><b>La última vez (${fechaCorta(prev.fecha)}):</b> ${br(prev.hecho)}</div>` : ''}${prev.pendiente ? `<div class="pend"><b>Pendiente:</b> ${br(prev.pendiente)}</div>` : ''}`
@@ -431,8 +433,36 @@ function vClase(id) {
   return cabecera(h(cl.nombre), '', '#clases') + tabs + cuerpo;
 }
 // Las fases siguientes añaden pestañas a la clase aquí.
-const TABS_EXTRA_CLASE = {};
-const RENDER_EXTRA_CLASE = {};
+const TABS_EXTRA_CLASE = { prog: '📚 Programación' };
+const RENDER_EXTRA_CLASE = { prog: vProgramacion };
+
+// ---------- Fase 3: programación (unidades y criterios) ----------
+const TRIM = { 1: '1.ª evaluación', 2: '2.ª evaluación', 3: '3.ª evaluación' };
+function vProgramacion(cl) {
+  const cur = CU.curriculoDe(cl.materia);
+  if (!cur) return `<div class="card"><h2>📚 Programación</h2><div class="vacio">Aún no está cargada la programación de esta materia.<br>Ve a <b>Ajustes › Programaciones</b> y carga <b>config/curriculo_2026-27.json</b>.</div></div>`;
+  const av = CU.avanceDe(cl.id), usadas = CU.sesionesPorUnidad(cl.id), hechas = new Set(av.hechas || []);
+  const nHechas = cur.unidades.filter(u => hechas.has(u.n)).length;
+  const pct = cur.unidades.length ? Math.round(100 * nHechas / cur.unidades.length) : 0;
+  const porTrim = [1, 2, 3].map(t => cur.unidades.filter(u => u.trimestre === t));
+  const unidades = porTrim.map((us, i) => us.length ? `<h3 class="trim">${TRIM[i + 1]}</h3><ul class="lista unidades">${us.map(u => {
+    const est = hechas.has(u.n) ? 'hecha' : av.actual === u.n ? 'actual' : '';
+    const uso = usadas[u.n] || 0, plan = u.sesiones;
+    const exceso = plan && uso > plan;
+    return `<li class="ud ${est}"><span class="num">${u.n}</span><span class="nom">${h(u.titulo)}<br><span class="muted small">${u.cuando ? h(u.cuando) + ' · ' : ''}${plan ? `${uso}/${plan} sesiones` : `${uso} sesiones`}${exceso ? ' <b class="n-f">· pasada de tiempo</b>' : ''}</span></span>
+      <span class="botones"><button class="btn mini ${est === 'actual' ? '' : 'sec'}" data-act="unidad" data-clase="${cl.id}" data-n="${u.n}" data-e="${est === 'actual' ? '' : 'actual'}" title="En curso">▶</button><button class="btn mini ${est === 'hecha' ? '' : 'sec'}" data-act="unidad" data-clase="${cl.id}" data-n="${u.n}" data-e="${est === 'hecha' ? '' : 'hecha'}" title="Dada">✓</button></span></li>`;
+  }).join('')}</ul>` : '').join('');
+  const crit = cur.criterios.map(c => `<tr><td><b>${h(c.id)}</b></td><td class="izq small">${h(c.texto)}<div class="muted">${(c.descriptores || []).map(d => `<span class="chip">${h(d)}</span>`).join(' ')}${c.saberes?.length ? ` · Saberes: ${h(c.saberes.join(', '))}` : ''}</div></td><td><b>${String(c.peso ?? '—').replace('.', ',')} %</b></td></tr>`).join('');
+  return `<div class="card"><div class="fila"><h2>Unidades · ${nHechas}/${cur.unidades.length} dadas</h2><span class="chip">${pct} %</span></div>
+      <div class="barra"><span style="width:${pct}%"></span></div>
+      <p class="muted small">▶ marca la unidad en curso. ✓ la da por terminada. Las sesiones se cuentan con la unidad que elijas al anotar cada clase.</p>
+      ${unidades}</div>
+    <div class="card" style="overflow-x:auto"><h2>Criterios de evaluación y peso</h2>
+      ${cur.reparto ? `<p class="small">${Object.entries(cur.reparto).map(([k, v]) => `${h(k)}: <b>${String(v).replace('.', ',')} %</b>`).join(' · ')}</p>` : ''}
+      <table class="tabla crit"><thead><tr><th>Crit.</th><th class="izq">Descripción</th><th>Peso</th></tr></thead><tbody>${crit}</tbody></table>
+      ${cur.notas ? `<p class="muted small" style="margin-top:10px">📝 ${h(cur.notas)}</p>` : ''}
+      <p class="muted small">Fuente: ${h(cur.fuente)}</p></div>`;
+}
 
 // ======================================================================
 // Vista: PASAR LISTA (una sesión)
@@ -601,6 +631,14 @@ function vAjustes() {
         <button class="btn mini sec no" data-act="horarioArchivo">📄 Importar archivo de horario</button>
       </div>
     </div>
+    <div class="card"><h2>📚 Programaciones</h2>
+      <p class="small">${M.all('curriculo', x => x.curso === cursoId).map(x => `<span class="chip">${h(M.get('materias', x.materia)?.nombre)} · ${x.criterios.length} criterios · ${x.unidades.length} unidades</span>`).join(' ') || '<span class="muted">Sin programaciones cargadas.</span>'}</p>
+      <div class="fila" style="flex-wrap:wrap">
+        ${ST.esPC && e.permiso === 'granted' ? '<button class="btn mini sec no" data-act="curriculoCarpeta">📂 Cargar de la carpeta (config/)</button>' : ''}
+        <button class="btn mini sec no" data-act="curriculoArchivo">📄 Importar archivo</button>
+      </div>
+      <p class="muted small">Se guardan cifradas dentro del cuaderno y pasan al móvil con Enviar/Traer.</p>
+    </div>
     <div class="card"><h2>🔐 Seguridad</h2>
       <label class="campo">Bloquear tras</label>
       <select id="sel-bloqueo">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === ajustes.bloqueoMin ? 'selected' : ''}>${m} minutos sin uso</option>`).join('')}</select>
@@ -654,10 +692,13 @@ const ACCIONES = {
     const prev = ultimaSesion(clase, fecha, franja || 99);
     const tarea = s?.tareaId ? M.get('tareas', s.tareaId) : null;
     const proxima = siguienteClase(clase, fecha);
+    const cur = CU.curriculoDe(cl?.materia);
+    const udSel = s?.unidad ?? CU.avanceDe(clase).actual ?? prev?.unidad ?? '';
     const r = await modal(`<h2>${h(cl?.nombre)}</h2>
       <p class="muted small">${fechaLarga(M.deIso(fecha))}${franja ? ' · ' + (franjaInfo(franja)?.inicio || '') : ''}</p>
       ${prev?.pendiente && !s ? `<div class="aviso info small">Pendiente de la última vez: ${br(prev.pendiente)}</div>` : ''}
       ${!franja ? `<label class="campo">Fecha</label><input type="date" name="fecha" value="${fecha}" required>` : ''}
+      ${cur?.unidades?.length ? `<label class="campo">📚 Unidad</label><select name="unidad"><option value="">—</option>${cur.unidades.map(u => `<option value="${u.n}" ${String(udSel) === String(u.n) ? 'selected' : ''}>${u.n}. ${h(u.titulo)}</option>`).join('')}</select>` : ''}
       <label class="campo">Qué se ha dado ${dictarBtn('hecho')}</label><textarea name="hecho" placeholder="Contenidos, actividades, tareas mandadas…">${h(s?.hecho)}</textarea>
       <label class="campo">Pendiente para la próxima ${dictarBtn('pendiente')}</label><textarea name="pendiente" placeholder="Lo que falta por dar, tareas que revisar…">${h(s?.pendiente)}</textarea>
       <label class="campo">📌 Tarea mandada ${dictarBtn('tarea')}</label><textarea name="tarea" style="min-height:56px" placeholder="Ejercicios, lectura, trabajo… (opcional)">${h(tarea?.texto)}</textarea>
@@ -671,6 +712,11 @@ const ACCIONES = {
     if (!fr) { const dia = M.DIAS[M.deIso(f).getDay()]; fr = M.all('horario', x => x.curso === cursoId && x.dia === dia && x.clase === clase)[0]?.franja ?? ''; }
     if (!s && !id) s = buscarSesion(clase, f, fr);
     const ses = { ...(s || {}), clase, fecha: f, franja: fr, hecho: r.hecho.trim(), pendiente: r.pendiente.trim(), obs: r.obs.trim() };
+    if ('unidad' in r) {
+      ses.unidad = r.unidad === '' ? null : Number(r.unidad);
+      const av = CU.avanceDe(clase);
+      if (ses.unidad != null && av.actual !== ses.unidad && !(av.hechas || []).includes(ses.unidad)) CU.marcarUnidad(clase, ses.unidad, 'actual');
+    }
     if (!ses.id) ses.id = M.uid();
     if (r.tarea.trim()) {
       const t = M.put('tareas', { ...(tarea || {}), clase, sesion: ses.id, texto: r.tarea.trim(), mandada: f, entrega: r.entrega || f }, { silencioso: true });
@@ -722,6 +768,17 @@ const ACCIONES = {
     M.tocar(); router();
   },
   tutoria({ id }) { const g = M.get('grupos', id); M.put('grupos', { ...g, tutoria: !g.tutoria }); router(); },
+
+  unidad({ clase, n, e }) { CU.marcarUnidad(clase, Number(n), e); pintar(); },
+  async curriculoCarpeta() {
+    const cfg = await ST.leerConfig('curriculo');
+    if (!cfg) return toast('No hay ningún config/curriculo_*.json en la carpeta.', 4000);
+    aplicarCurriculo(cfg);
+  },
+  async curriculoArchivo() {
+    const f = await elegirArchivo('.json,application/json'); if (!f) return;
+    try { aplicarCurriculo(JSON.parse(await f.text())); } catch (e) { toast('Archivo no válido: ' + e.message, 4000); }
+  },
 
   // ---- horario ----
   async horarioCarpeta() {
@@ -794,6 +851,14 @@ const ACCIONES = {
   },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act="restaurar"]'); if (b && !$('#vista').contains(b)) ACCIONES.restaurar(b.dataset); });
+
+function aplicarCurriculo(cfg) {
+  try {
+    const n = CU.importarCurriculo(cfg);
+    toast(n ? `Programación cargada: ${n} materias.` : 'Ninguna materia coincide con el horario cargado.', 4000);
+    pintar();
+  } catch (e) { toast(e.message, 5000); }
+}
 
 function aplicarHorario(cfg) {
   try {
