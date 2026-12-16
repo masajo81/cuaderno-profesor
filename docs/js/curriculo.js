@@ -10,7 +10,7 @@ export function importarCurriculo(cfg) {
     const id = `${c}:${cod}`;
     if (!M.get('materias', id)) continue;            // solo materias que existen en el horario
     M.put('curriculo', { id, curso: c, materia: id, criterios: m.criterios || [], unidades: m.unidades || [],
-      instrumentos: m.instrumentos || [], reparto: m.reparto || null, notas: m.notas || '', fuente: cfg.fuente || '' }, { silencioso: true });
+      instrumentos: m.instrumentos || [], saberes: m.saberes || [], reparto: m.reparto || null, notas: m.notas || '', fuente: cfg.fuente || '' }, { silencioso: true });
     n++;
   }
   M.tocar();

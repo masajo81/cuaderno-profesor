@@ -146,6 +146,11 @@ textarea { min-height: 84px; resize: vertical; }
 .barra span { display: block; height: 100%; background: var(--acc); }
 .tabla .izq { text-align: left !important; }
 .tabla.crit td { vertical-align: top; }
+.tabla.crit abbr { text-decoration: underline dotted; cursor: help; }
+details.bloque { border-top: 1px solid var(--line); padding: 8px 0; }
+details.bloque summary { cursor: pointer; }
+ul.saberes { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; }
+ul.saberes li { margin: 4px 0; } ul.saberes li.sub { margin-left: 18px; list-style: circle; }
 
 /* ---------- Fase 4: notas y rúbrica ---------- */
 .tabs.mini { margin: 0; } .tabs.mini button { padding: 6px 10px; font-size: .85rem; }

@@ -6,7 +6,7 @@ import { kvGet, kvSet } from './db.js';
 import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
 
-const VERSION = '0.4.0 Â· Fase 4';
+const VERSION = '0.4.1 Â· Fase 4';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -570,7 +570,10 @@ function vProgramacion(cl) {
     return `<li class="ud ${est}"><span class="num">${u.n}</span><span class="nom">${h(u.titulo)}<br><span class="muted small">${u.cuando ? h(u.cuando) + ' · ' : ''}${plan ? `${uso}/${plan} sesiones` : `${uso} sesiones`}${exceso ? ' <b class="n-f">· pasada de tiempo</b>' : ''}</span></span>
       <span class="botones"><button class="btn mini ${est === 'actual' ? '' : 'sec'}" data-act="unidad" data-clase="${cl.id}" data-n="${u.n}" data-e="${est === 'actual' ? '' : 'actual'}" title="En curso">▶</button><button class="btn mini ${est === 'hecha' ? '' : 'sec'}" data-act="unidad" data-clase="${cl.id}" data-n="${u.n}" data-e="${est === 'hecha' ? '' : 'hecha'}" title="Dada">✓</button></span></li>`;
   }).join('')}</ul>` : '').join('');
-  const crit = cur.criterios.map(c => `<tr><td><b>${h(c.id)}</b></td><td class="izq small">${h(c.texto)}<div class="muted">${(c.descriptores || []).map(d => `<span class="chip">${h(d)}</span>`).join(' ')}${c.saberes?.length ? ` · Saberes: ${h(c.saberes.join(', '))}` : ''}</div></td><td><b>${String(c.peso ?? '—').replace('.', ',')} %</b></td></tr>`).join('');
+  const sab = Object.fromEntries((cur.saberes || []).map(s => [s.id, s.texto]));
+  const bloques = (cur.saberes || []).filter(s => !s.id.includes('.'));
+  const saberesHtml = bloques.map(b => `<details class="bloque"><summary><b>${h(b.id)}. ${h(b.texto)}</b> <span class="muted small">(${cur.saberes.filter(s => s.id.startsWith(b.id + '.')).length})</span></summary><ul class="saberes">${cur.saberes.filter(s => s.id.startsWith(b.id + '.')).map(s => `<li class="${s.id.split('.').length > 2 ? 'sub' : ''}"><b>${h(s.id)}</b> ${h(s.texto)}</li>`).join('')}</ul></details>`).join('');
+  const crit = cur.criterios.map(c => `<tr><td><b>${h(c.id)}</b></td><td class="izq small">${h(c.texto)}<div class="muted">${(c.descriptores || []).map(d => `<span class="chip">${h(d)}</span>`).join(' ')}${c.saberes?.length ? ` · Saberes: ${c.saberes.map(s => `<abbr title="${h(sab[s] || '')}">${h(s)}</abbr>`).join(', ')}` : ''}</div></td><td><b>${String(c.peso ?? '—').replace('.', ',')} %</b></td></tr>`).join('');
   return `<div class="card"><div class="fila"><h2>Unidades · ${nHechas}/${cur.unidades.length} dadas</h2><span class="chip">${pct} %</span></div>
       <div class="barra"><span style="width:${pct}%"></span></div>
       <p class="muted small">▶ marca la unidad en curso. ✓ la da por terminada. Las sesiones se cuentan con la unidad que elijas al anotar cada clase.</p>
@@ -579,7 +582,8 @@ function vProgramacion(cl) {
       ${cur.reparto ? `<p class="small">${Object.entries(cur.reparto).map(([k, v]) => `${h(k)}: <b>${String(v).replace('.', ',')} %</b>`).join(' · ')}</p>` : ''}
       <table class="tabla crit"><thead><tr><th>Crit.</th><th class="izq">Descripción</th><th>Peso</th></tr></thead><tbody>${crit}</tbody></table>
       ${cur.notas ? `<p class="muted small" style="margin-top:10px">📝 ${h(cur.notas)}</p>` : ''}
-      <p class="muted small">Fuente: ${h(cur.fuente)}</p></div>`;
+      <p class="muted small">Fuente: ${h(cur.fuente)}</p></div>
+    ${saberesHtml ? `<div class="card"><h2>Saberes básicos (contenidos del decreto)</h2>${saberesHtml}</div>` : ''}`;
 }
 
 // ======================================================================
