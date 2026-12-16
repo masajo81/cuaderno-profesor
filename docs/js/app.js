@@ -8,7 +8,7 @@ import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 
-const VERSION = '0.6.0 · Fase 5';
+const VERSION = '0.6.1 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -895,7 +895,7 @@ function vAjustes() {
       <p class="muted small">Para trabajos, proyectos y situaciones de aprendizaje. Al crear una prueba, elige su rúbrica.</p>
     </div>
     <div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
-      <p class="small">Rellena el diario desde el ${fechaCorta(curso()?.inicio || '2026-09-14')} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema, en 1.º Bach cada dos temas y en Arte tres exámenes (el de Románico y Gótico, el jueves 17/12).</p>
+      <p class="small">Rellena el diario desde el ${fechaCorta(curso()?.inicio || '2026-09-14')} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema y la SA «¿Quién manda aquí?» (3 sesiones, 23-27/11, antes de las elecciones del 29/11); en 1.º Bach, examen cada dos temas; en Arte, tres exámenes (Románico y Gótico, el jueves 17/12). Cada sesión trae una actividad 💡 propuesta para revisar.</p>
       ${M.all('sesiones', s => s.sim).length ? `<p class="small">✅ Simulación activa: ${M.all('sesiones', s => s.sim).length} sesiones.</p>` : ''}
       <div class="fila" style="flex-wrap:wrap"><button class="btn mini no" data-act="simular">🧪 ${M.all('sesiones', s => s.sim).length ? 'Rehacer' : 'Hacer'} simulación</button>
       ${M.all('sesiones', s => s.sim).length ? '<button class="btn mini peligro no" data-act="borrarSim">Borrar simulación</button>' : ''}</div>
