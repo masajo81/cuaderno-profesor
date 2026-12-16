@@ -7,7 +7,7 @@ import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 
-const VERSION = '0.4.3 Â· Fase 4';
+const VERSION = '0.4.4 Â· Fase 4';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -458,11 +458,17 @@ function vNotas(cl) {
     return `<div class="card" style="overflow-x:auto">${cab}<h2>Evaluación final</h2><table class="tabla notas"><thead><tr><th>Alumno/a</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th><th></th>${cur ? '<th title="Nota calculada con los pesos de los criterios de la programación">Por criterios</th>' : ''}</tr></thead><tbody>${filas}</tbody></table>
       <p class="muted small">Final = media de las evaluaciones con nota. «Por criterios» usa los pesos de la programación y solo cuenta pruebas vinculadas a criterios.</p></div>`;
   }
-  const colsP = pr.map(p => `<th class="prueba" data-href="calificar/${encodeURIComponent(p.id)}" title="${h(EV.TIPOS[p.tipo] || '')}${p.criterios?.length ? ' · Crit. ' + h(p.criterios.join(', ')) : ''}"><span class="tp tp-${p.tipo}"></span>${h(p.nombre)}</th>`).join('');
+  // columnas: cada prueba y, tras la última parte de una suma (PP + PE), la columna con la suma sobre 10
+  const cols = [];
+  pr.forEach((p, i) => { cols.push({ p }); if (p.suma && pr[i + 1]?.suma !== p.suma) cols.push({ suma: EV.unidadesDeNota(pr.filter(x => x.suma === p.suma))[0] }); });
+  const colsP = cols.map(c => c.p
+    ? `<th class="prueba" data-href="calificar/${encodeURIComponent(c.p.id)}" title="${h(EV.TIPOS[c.p.tipo] || '')}${c.p.criterios?.length ? ' · Crit. ' + h(c.p.criterios.join(', ')) : ''}"><span class="tp tp-${c.p.tipo}"></span>${h(c.p.nombre)}${EV.maxDe(c.p) !== 10 ? ` /${fmt(EV.maxDe(c.p))}` : ''}</th>`
+    : `<th class="prueba suma" title="Suma de ${h(c.suma.partes.map(x => x.nombre).join(' + '))}, sobre 10">Σ ${h(c.suma.partes.map(x => x.nombre).join('+'))}</th>`).join('');
   const filas = al.map(a => {
     const { nota, medias } = EV.notaEval(cl.id, evSel, a.id, pr);
     return `<tr><td class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${h(nombreAl(a))}</td>
-      ${pr.map(p => { const v = EV.valor(EV.calif(p.id, a.id)); return `<td class="${clsNota(v)}">${EV.calif(p.id, a.id)?.np ? 'NP' : fmt(v)}</td>`; }).join('')}
+      ${cols.map(c => { if (c.suma) { const v = EV.valorUnidad(c.suma, a.id); return `<td class="suma ${clsNota(v)}"><b>${fmt(v)}</b></td>`; }
+        const k = EV.calif(c.p.id, a.id), v = EV.valor(k); return `<td class="${clsNota(v)}">${k?.np ? 'NP' : fmt(EV.bruto(k))}</td>`; }).join('')}
       ${tiposUsados.map(t => `<td class="med">${fmt(medias[t])}</td>`).join('')}
       <td class="${clsNota(nota)}"><b>${fmt(nota)}</b></td><td>${EV.CALIF(nota)}</td></tr>`;
   }).join('');
@@ -493,7 +499,7 @@ function vCalificar(id) {
     <div class="card"><p class="small"><b>${h(cl.nombre)}</b> · ${p.ev}.ª evaluación · ${h(EV.TIPOS[p.tipo])}${p.fecha ? ' · ' + fechaCorta(p.fecha) : ''}${p.criterios?.length ? ' · Criterios ' + h(p.criterios.join(', ')) : ''}</p>
       ${rub ? `<p class="muted small">Rúbrica del cuaderno: toca 1-4 en cada criterio (pasa el dedo o el ratón para ver el descriptor). Nota = puntos × 10 ÷ 16. Con todo 2 sale un 5. <b>NP</b> = no entregado (0).</p>
         <details class="small"><summary>Ver descriptores</summary><table class="tabla"><thead><tr><th>Criterio</th><th>4</th><th>3</th><th>2</th><th>1</th></tr></thead><tbody>${EV.RUBRICA.map(k => `<tr><td><b>${h(k.k)}</b></td>${[3, 2, 1, 0].map(i => `<td class="izq">${h(k.d[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`
-        : '<p class="muted small">Escribe la nota y pulsa Intro para pasar al siguiente. Admite coma decimal. «NP» = no presentado (cuenta 0). Vacío = sin nota.</p>'}
+        : `<p class="muted small">Nota <b>sobre ${fmt(EV.maxDe(p))}</b>${p.suma ? ` · se suma con ${h(M.all('pruebas', x => x.suma === p.suma && x.id !== p.id).map(x => x.nombre).join(' + '))} para la nota sobre 10` : ''}. Escribe la nota y pulsa Intro para pasar al siguiente. Admite coma decimal. «NP» = no presentado (cuenta 0). Vacío = sin nota.</p>`}
     </div>
     <div class="card"><ul class="lista calif">${filas}</ul></div>`;
 }
@@ -538,7 +544,7 @@ function vImportar() {
       <p class="small">👥 ${alumnos.length} alumnos · ${alumnos.length - nuevos} ya en el cuaderno · <b>${nuevos} nuevos</b>${existentes.some(x => x.ficticio) ? ' · se borrará el alumnado ficticio' : ''}.</p>
       ${hojas.map(hj => `<details ${hj.A.columnas.some(c => c.tipo && IMP.evs.includes(c.ev)) ? 'open' : ''}><summary><b>Hoja «${h(hj.nombre)}»</b> <span class="muted small">(${hj.A.columnas.filter(c => c.tipo).length} columnas con notas)</span></summary>
         <table class="tabla"><thead><tr><th>Col.</th><th class="izq">Cabecera</th><th>Notas</th><th>Ev.</th><th>Tipo</th></tr></thead><tbody>
-        ${hj.A.columnas.map((c, ci) => `<tr class="${IMP.evs.includes(c.ev) ? '' : 'apagada'}"><td>${c.letra}</td><td class="izq">${h(c.cab)}${c.grupo && c.grupo !== c.cab ? ` <span class="muted small">(${h(c.grupo)})</span>` : ''}${c.escala === 10 ? ' <span class="chip" title="Solo hay 0 y 1: se pasa a 0 / 10">0/1 → 0/10</span>' : ''}</td><td>${c.n}</td>
+        ${hj.A.columnas.map((c, ci) => `<tr class="${IMP.evs.includes(c.ev) ? '' : 'apagada'}"><td>${c.letra}</td><td class="izq">${h(c.cab)}${c.grupo && c.grupo !== c.cab ? ` <span class="muted small">(${h(c.grupo)})</span>` : ''}${c.escala === 10 ? ' <span class="chip" title="Solo hay 0 y 1: se pasa a 0 / 10">0/1 → 0/10</span>' : ''}${c.suma ? ' <span class="chip" title="Se suma con su pareja para la nota de examen sobre 10">sobre 5 · PP + PE</span>' : ''}</td><td>${c.n}</td>
           <td><select class="imp-ev" data-fi="${fi}" data-hj="${hj.i}" data-ci="${ci}">${[1, 2, 3].map(e => `<option ${e === c.ev ? 'selected' : ''}>${e}</option>`).join('')}</select></td>
           <td><select class="imp-tipo" data-fi="${fi}" data-hj="${hj.i}" data-ci="${ci}">${opTipo(c.tipo)}</select></td></tr>`).join('')}
         </tbody></table></details>`).join('')}`}
@@ -558,7 +564,10 @@ async function formPrueba(p) {
     <label class="campo">Nombre</label><input name="nombre" required value="${h(p.nombre || '')}" placeholder="Examen T3, Cuaderno 1.ª revisión, Mapa de Europa…">
     <div class="fila"><div style="flex:1"><label class="campo">Tipo</label><select name="tipo">${Object.entries(EV.TIPOS).map(([k, v]) => `<option value="${k}" ${k === p.tipo ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label class="campo">Evaluación</label><select name="ev">${[1, 2, 3].map(e => `<option ${e === Number(p.ev) ? 'selected' : ''}>${e}</option>`).join('')}</select></div></div>
-    <label class="campo">Fecha</label><input type="date" name="fecha" value="${h(p.fecha || '')}">
+    <div class="fila"><div style="flex:1"><label class="campo">Fecha</label><input type="date" name="fecha" value="${h(p.fecha || '')}"></div>
+      <div><label class="campo">Nota sobre</label><input type="number" name="max" min="1" max="100" step="0.5" value="${EV.maxDe(p)}" style="width:80px"></div></div>
+    ${(() => { const otras = M.all('pruebas', x => x.clase === p.clase && x.id !== p.id && x.tipo !== 'cuaderno'); const pareja = p.suma ? otras.find(x => x.suma === p.suma) : null;
+      return otras.length ? `<label class="campo">Se suma con (p. ej. PP + PE)</label><select name="suma_con"><option value="">— no, va sola —</option>${otras.map(x => `<option value="${x.id}" ${pareja?.id === x.id ? 'selected' : ''}>${x.ev}.ª ev · ${h(x.nombre)}</option>`).join('')}</select>` : ''; })()}
     ${cur ? `<label class="campo">Criterios que evalúa</label><div class="crit-sel">${cur.criterios.map(c => `<label class="check" title="${h(c.texto)}"><input type="checkbox" name="c_${c.id}" ${sel.has(c.id) ? 'checked' : ''}> ${h(c.id)} <span class="muted">(${fmt(c.peso)} %)</span></label>`).join('')}</div>` : ''}
     <p class="muted small">El tipo «Cuaderno» se califica con la rúbrica de 4 criterios.</p>
     ${botonesModal('Guardar', p.id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
@@ -569,7 +578,11 @@ async function formPrueba(p) {
     M.borrar('pruebas', p.id); toast('Prueba borrada.'); location.hash = 'clase/' + encodeURIComponent(p.clase); return;
   }
   const criterios = cur ? cur.criterios.filter(c => r['c_' + c.id]).map(c => c.id) : (p.criterios || []);
-  const n = M.put('pruebas', { ...p, nombre: r.nombre.trim(), tipo: r.tipo, ev: Number(r.ev), fecha: r.fecha, criterios });
+  const max = Number(r.max) > 0 ? Number(r.max) : 10;
+  let suma = null;
+  if (r.suma_con) { const otra = M.get('pruebas', r.suma_con); suma = otra.suma || `s|${M.uid()}`; if (!otra.suma) M.put('pruebas', { ...otra, suma }); }
+  else if (p.suma) { const resto = M.all('pruebas', x => x.suma === p.suma && x.id !== p.id); if (resto.length === 1) M.put('pruebas', { ...resto[0], suma: null }); }
+  const n = M.put('pruebas', { ...p, nombre: r.nombre.trim(), tipo: r.tipo, ev: Number(r.ev), fecha: r.fecha, criterios, max, suma });
   tabClase = 'notas'; evSel = Number(r.ev);
   location.hash = 'calificar/' + encodeURIComponent(n.id); pintar();
 }
@@ -828,8 +841,8 @@ function guardarNotaInput(inp) {
   if (!t) EV.ponerNota(p, al, null);
   else if (t === 'NP') EV.ponerNota(p, al, { np: true, nota: null, rub: null });
   else {
-    const n = Number(t.replace(',', '.'));
-    if (isNaN(n) || n < 0 || n > 10) { inp.classList.add('mal'); toast('Nota entre 0 y 10, o NP.'); return; }
+    const n = Number(t.replace(',', '.')), max = EV.maxDe(M.get('pruebas', p));
+    if (isNaN(n) || n < 0 || n > max) { inp.classList.add('mal'); toast(`Nota entre 0 y ${fmt(max)}, o NP.`); return; }
     EV.ponerNota(p, al, { nota: n, np: false, rub: null });
   }
   inp.classList.remove('mal'); inp.classList.add('ok');
@@ -1023,12 +1036,13 @@ const ACCIONES = {
         for (const c of A.columnas) {
           if (!c.tipo || !IMP.evs.includes(c.ev)) continue;
           const pid = `${cl.id}|xl|${hojaN}|${c.letra}`;
-          M.put('pruebas', { ...(M.get('pruebas', pid) || { criterios: [], fecha: '' }), id: pid, clase: cl.id, ev: c.ev, tipo: c.tipo, nombre: c.cab || c.letra, origen: 'excel' }, { silencioso: true });
+          const max = c.max || 10;
+          M.put('pruebas', { ...(M.get('pruebas', pid) || { criterios: [], fecha: '' }), id: pid, clase: cl.id, ev: c.ev, tipo: c.tipo, nombre: c.cab || c.letra, origen: 'excel', orden: c.col, max, suma: c.suma ? `${cl.id}|${hojaN}|${c.suma}` : null }, { silencioso: true });
           nPruebas++;
           A.alumnos.forEach((x, j) => {
             const v = EV.aNumero(hj.filas[x.fila][c.col]); if (v == null) return;
             const n = v * (c.escala || 1);
-            if (n >= 0 && n <= 10) { EV.ponerNota(pid, ids[j], { nota: EV.r2(n), np: false, rub: null }); nNotas++; }
+            if (n >= 0 && n <= max) { EV.ponerNota(pid, ids[j], { nota: EV.r2(n), np: false, rub: null }); nNotas++; }
           });
         }
       }

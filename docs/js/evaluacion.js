@@ -24,7 +24,7 @@ export const notaRubrica = rub => (rub && rub.every(x => x >= 1 && x <= 4)) ? Ma
 
 // ---------- Datos ----------
 export const pruebasDe = (clase, ev) => M.all('pruebas', p => p.clase === clase && (ev == null || Number(p.ev) === Number(ev)))
-  .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || a.nombre.localeCompare(b.nombre, 'es'));
+  .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.orden ?? 999) - (b.orden ?? 999) || (a.suma || a.nombre).localeCompare(b.suma || b.nombre, 'es') || a.nombre.localeCompare(b.nombre, 'es'));
 export const califId = (prueba, alumno) => `${prueba}|${alumno}`;
 export const calif = (prueba, alumno) => M.get('calif', califId(prueba, alumno));
 export function ponerNota(prueba, alumno, datos) {
@@ -32,7 +32,25 @@ export function ponerNota(prueba, alumno, datos) {
   if (datos == null) return M.borrar('calif', id);
   M.put('calif', { ...(M.get('calif', id) || {}), id, prueba, alumno, ...datos });
 }
-export const valor = c => c == null ? null : c.np ? 0 : c.rub ? notaRubrica(c.rub) : (typeof c.nota === 'number' ? c.nota : null);
+// Nota sobre la que se califica la prueba (por defecto 10). Ej.: PP y PE de Arte, sobre 5 cada una.
+export const maxDe = p => Number(p?.max) > 0 ? Number(p.max) : 10;
+// Valor bruto (tal como se escribe: 0..max)
+export const bruto = c => c == null ? null : c.np ? 0 : c.rub ? notaRubrica(c.rub) : (typeof c.nota === 'number' ? c.nota : null);
+// Valor normalizado sobre 10
+export const valor = c => { const b = bruto(c); if (b == null) return null; const p = M.get('pruebas', c.prueba); return c.rub ? b : b * 10 / maxDe(p); };
+// Agrupa las pruebas que se suman (mismo «suma») en una sola nota sobre 10.
+// Devuelve [{ id, tipo, criterios, partes:[pruebas] }]
+export function unidadesDeNota(pruebas) {
+  const grupos = new Map();
+  for (const p of pruebas) { const k = p.suma ? 'suma:' + p.suma : p.id; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); }
+  return [...grupos.values()].map(ps => ({ id: ps[0].id, tipo: ps.find(p => p.tipo === 'examen')?.tipo || ps[0].tipo, criterios: [...new Set(ps.flatMap(p => p.criterios || []))], partes: ps }));
+}
+// Nota sobre 10 de una unidad (prueba sola o suma de partes). Si falta alguna parte, provisional con las que hay.
+export function valorUnidad(u, alumno) {
+  let s = 0, m = 0, alguna = false;
+  for (const p of u.partes) { const b = bruto(calif(p.id, alumno)); if (b == null) continue; alguna = true; s += p.tipo === 'cuaderno' && calif(p.id, alumno)?.rub ? b * maxDe(p) / 10 : b; m += maxDe(p); }
+  return alguna ? s * 10 / m : null;
+}
 
 export function ponderacion(clase, ev) {
   const p = M.get('ponderacion', `${clase}|${ev}`);
@@ -49,16 +67,16 @@ export const r2 = n => n == null ? null : Math.round(n * 100) / 100;
 // Nota de una evaluación por instrumentos (como en tus Excel). Si falta algún tipo, se reparte su peso.
 export function notaEval(clase, ev, alumno, pruebas = pruebasDe(clase, ev)) {
   const pesos = ponderacion(clase, ev), porTipo = {};
-  for (const p of pruebas) { const v = valor(calif(p.id, alumno)); if (v != null) (porTipo[p.tipo] ||= []).push(v); }
+  for (const u of unidadesDeNota(pruebas)) { const v = valorUnidad(u, alumno); if (v != null) (porTipo[u.tipo] ||= []).push(v); }
   let suma = 0, w = 0; const medias = {};
   for (const [t, vs] of Object.entries(porTipo)) { medias[t] = media(vs); const pw = Number(pesos[t]) || 0; if (pw) { suma += medias[t] * pw; w += pw; } }
   return { nota: w ? r2(suma / w) : null, medias };
 }
 // Nota por criterios (programación): media de las pruebas de cada criterio, ponderada con su peso.
 export function notaCriterios(clase, alumno, criterios, ev = null) {
-  const pr = pruebasDe(clase, ev).filter(p => p.criterios?.length);
+  const us = unidadesDeNota(pruebasDe(clase, ev)).filter(u => u.criterios.length);
   const porCrit = {};
-  for (const p of pr) { const v = valor(calif(p.id, alumno)); if (v == null) continue; for (const c of p.criterios) (porCrit[c] ||= []).push(v); }
+  for (const u of us) { const v = valorUnidad(u, alumno); if (v == null) continue; for (const c of u.criterios) (porCrit[c] ||= []).push(v); }
   let s = 0, w = 0; const det = {};
   for (const c of criterios || []) { const m = media(porCrit[c.id] || []); if (m == null) continue; det[c.id] = r2(m); s += m * (c.peso || 0); w += (c.peso || 0); }
   return { nota: w ? r2(s / w) : null, det };
@@ -167,6 +185,15 @@ export function analizarHoja(filas, nombreHoja = '') {
     const nv = valores.map(v => aNumero(v));
     const escala = nv.length > 0 && nv.every(v => v === 0 || v === 1) ? 10 : 1;
     columnas.push({ col: c, letra: colLetra(c), cab: cab || grupo, grupo, n: valores.length, tipo, ev, escala });
+  }
+  // Arte: PP (prueba práctica) y PE (prueba escrita) van sobre 5 y se suman en una nota de examen sobre 10.
+  for (let i = 0; i < columnas.length - 1; i++) {
+    const a = columnas[i], b = columnas[i + 1];
+    if (/^(PP|PE)$/i.test(a.cab) && /^(PP|PE)$/i.test(b.cab) && a.cab.toUpperCase() !== b.cab.toUpperCase() && a.ev === b.ev) {
+      const k = `${a.letra}${b.letra}`;
+      for (const c of [a, b]) { c.max = 5; c.suma = k; c.tipo = 'examen'; c.escala = 1; }
+      i++;
+    }
   }
   return { fCab, colNom, alumnos, columnas };
 }
