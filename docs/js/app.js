@@ -4,7 +4,7 @@ import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 
-const VERSION = '0.1.4 · Fase 1';
+const VERSION = '0.1.5 · Fase 1';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');

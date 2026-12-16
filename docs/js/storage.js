@@ -17,6 +17,8 @@ export const esPC = 'showDirectoryPicker' in window && !esMovil;
 export const estado = { carpeta: null, permiso: 'sin-carpeta', ultimoGuardado: null, ultimaCopia: null, pendienteEnviar: false, error: null };
 
 let timer = null, guardando = null, copiaSesion = false;
+let huellaSync = null;   // huella de los datos la última vez que el móvil y OneDrive quedaron iguales
+async function fijarSync(hf = huella()) { huellaSync = hf; await kvSet('huellaSync', hf); estado.pendienteEnviar = huella() !== huellaSync; emitir(); }
 const subs = new Set();
 export const onEstado = fn => subs.add(fn);
 const emitir = () => subs.forEach(fn => fn(estado));
@@ -35,11 +37,11 @@ async function guardarLocal() {
     await kvSet('historial', hist);
   }
 }
-export async function borrarLocal() { for (const k of ['datos', 'historial', 'carpeta', 'pendiente']) await kvDel(k); }
+export async function borrarLocal() { for (const k of ['datos', 'historial', 'carpeta', 'pendiente', 'huellaSync']) await kvDel(k); }
 
 // ---------- carpeta OneDrive (PC) ----------
 export async function initCarpeta() {
-  estado.pendienteEnviar = !!(await kvGet('pendiente'));
+  huellaSync = (await kvGet('huellaSync')) || null;
   if (!esPC) { emitir(); return; }
   const h = await kvGet('carpeta');
   if (!h) { estado.permiso = 'sin-carpeta'; emitir(); return; }
@@ -131,7 +133,7 @@ export async function guardarAhora({ forzarCopia = false } = {}) {
         await escribir(await sub('datos'), ARCHIVO, texto);
         if (forzarCopia || !copiaSesion || Date.now() - (estado.ultimaCopia?.getTime() || 0) > CADA_COPIA_MS) { await copiaSeguridad(texto); copiaSesion = true; }
       } else if (!esPC) {
-        estado.pendienteEnviar = true; await kvSet('pendiente', true);
+        estado.pendienteEnviar = huella() !== huellaSync;
       }
       estado.ultimoGuardado = new Date(); estado.error = null;
     } catch (e) { estado.error = e.message; if (e.name === 'NotAllowedError') estado.permiso = 'prompt'; }
@@ -154,6 +156,8 @@ export async function importarArchivo(file, pedirPass) {
   }
   const antes = huella();
   const n = fusionar(obj);
+  // Si tras fusionar el móvil queda igual que el archivo, no hay nada pendiente de enviar.
+  if (huella() === huella(obj)) await fijarSync(); else { estado.pendienteEnviar = true; emitir(); }
   return { n, cambiado: antes !== huella() };
 }
 export async function exportarArchivo() {
@@ -167,10 +171,10 @@ export async function exportarArchivo() {
     if (e.name === 'AbortError') return 'cancelado';
     descargar(); return 'descargado';
   }
-  estado.pendienteEnviar = false; await kvDel('pendiente'); emitir();
+  await fijarSync();
   return 'compartido';
 }
-export async function marcarEnviado() { estado.pendienteEnviar = false; await kvDel('pendiente'); emitir(); }
+export async function marcarEnviado() { await fijarSync(); }
 
 // Copia completa descargable (cualquier dispositivo)
 export async function descargarCopia() {
