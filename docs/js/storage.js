@@ -10,7 +10,10 @@ const NOMBRE_CARPETA = 'Cuaderno del profesor MS';
 const MAX_COPIAS = 40;
 const CADA_COPIA_MS = 30 * 60 * 1000;
 
-export const esPC = 'showDirectoryPicker' in window;
+// En móviles se usa siempre el modo "abrir/enviar archivo" (probado en la Fase 0), aunque el navegador sepa elegir carpetas:
+// OneDrive en Android no da acceso fiable a carpetas.
+const esMovil = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+export const esPC = 'showDirectoryPicker' in window && !esMovil;
 export const estado = { carpeta: null, permiso: 'sin-carpeta', ultimoGuardado: null, ultimaCopia: null, pendienteEnviar: false, error: null };
 
 let timer = null, guardando = null, copiaSesion = false;
