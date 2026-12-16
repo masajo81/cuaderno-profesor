@@ -6,8 +6,9 @@ import { kvGet, kvSet } from './db.js';
 import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
+import * as TUT from './tutoria.js';
 
-const VERSION = '0.5.0 Â· Fase 4';
+const VERSION = '0.6.0 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -221,6 +222,7 @@ function pintar() {
   const fn = VISTAS[v] || vHoy;
   const sec = SECCION[v] || v;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === sec));
+  $('#nav a[data-v="tutoria"]')?.classList.toggle('hidden', !gruposCurso().some(g => g.tutoria));
   $('#vista').innerHTML = fn(...args.map(decodeURIComponent));
   pintarEstado();
 }
@@ -257,7 +259,17 @@ const MARCAS = { '+': { txt: 'Positivo', ico: '👍' }, '-': { txt: 'Negativo', 
 const nombreAl = a => `${a.apellidos ? a.apellidos + ', ' : ''}${a.nombre}`;
 const alumnosClase = cl => cl.grupos.flatMap(g => alumnosDe(g).map(a => ({ ...a, g: M.get('grupos', g)?.nombre })))
   .sort((a, b) => (a.apellidos + a.nombre).localeCompare(b.apellidos + b.nombre, 'es'));
-const buscarSesion = (clase, fecha, franja) => M.all('sesiones', s => s.clase === clase && s.fecha === fecha && String(s.franja ?? '') === String(franja ?? ''))[0];
+// Color de cada grupo en clases con varios (Arte: 2.º D azul, 2.º E verde)
+const PALETA_GRUPO = ['#2f7fd8', '#2a9d5c', '#d9822b', '#8e5bc8', '#c94b6d'];
+function colorGrupo(gid) {
+  const g = M.get('grupos', gid); if (g?.color) return g.color;
+  const l = (g?.nombre || '').trim().slice(-1).toUpperCase();
+  return l === 'D' ? PALETA_GRUPO[0] : l === 'E' ? PALETA_GRUPO[1] : PALETA_GRUPO[(l.charCodeAt(0) || 0) % PALETA_GRUPO.length];
+}
+const letraGrupo = gid => (M.get('grupos', gid)?.nombre || '').trim().split(/\s+/).pop();
+const gTag = (a, si) => si ? `<span class="g-chip" style="--gc:${colorGrupo(a.grupo)}" title="${h(M.get('grupos', a.grupo)?.nombre)}">${h(letraGrupo(a.grupo))}</span>` : '';
+const verColores = cl => cl.grupos.length > 1 && !grupoSel[cl.id];
+const buscarSesion =(clase, fecha, franja) => M.all('sesiones', s => s.clase === clase && s.fecha === fecha && String(s.franja ?? '') === String(franja ?? ''))[0];
 const clasesDeAlumno = a => clasesCurso().filter(c => c.grupos.includes(a.grupo));
 function statsAlumno(alId, claseId) {
   const st = { F: 0, R: 0, J: 0, '+': 0, '-': 0, T: 0, M: 0, sesiones: 0 };
@@ -419,14 +431,14 @@ function vClase(id) {
       </div>`; }).join('') : '<div class="vacio">Todavía no hay sesiones anotadas.</div>'}</div>`;
   } else if (tabClase === 'alumnado') {
     cuerpo = `<div class="card"><div class="fila"><h2>Alumnado (${al.length})</h2>${cl.grupos.map(g => `<button class="btn mini sec no" data-href="grupo/${encodeURIComponent(g)}">Editar ${h(M.get('grupos', g)?.nombre)}</button>`).join('')}</div>
-      ${al.length ? `<ul class="lista">${al.map((a, i) => `<li class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><span class="num">${i + 1}</span><span class="nom">${h(nombreAl(a))}</span>${varios ? `<span class="chip">${h(a.g)}</span>` : ''}${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}<span class="muted">›</span></li>`).join('')}</ul>` : '<div class="vacio">Sin alumnado. Añádelo desde el grupo.</div>'}</div>`;
+      ${al.length ? `<ul class="lista">${al.map((a, i) => `<li class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><span class="num">${i + 1}</span><span class="nom">${gTag(a, varios)}${h(nombreAl(a))}</span>${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}<span class="muted">›</span></li>`).join('')}</ul>` : '<div class="vacio">Sin alumnado. Añádelo desde el grupo.</div>'}</div>`;
   } else if (tabClase === 'resumen') {
     const filas = al.map(a => ({ a, st: statsAlumno(a.id, cl.id) }));
     const nSes = M.all('sesiones', s => s.clase === cl.id && (s.asis || s.marcas)).length;
     cuerpo = `<div class="card" style="overflow-x:auto"><h2>Asistencia y actitud · ${nSes} sesiones con lista</h2>
       ${al.length ? `<table class="tabla"><thead><tr><th>Alumno/a</th><th title="Faltas">F</th><th title="Retrasos">R</th><th title="Justificadas">J</th><th title="Positivos">👍</th><th title="Negativos">👎</th><th title="Sin tarea">📕</th><th title="Sin material">🎒</th><th>% asist.</th></tr></thead><tbody>
       ${filas.map(({ a, st }) => { const pct = nSes ? Math.round(100 * (nSes - st.F) / nSes) : null;
-        return `<tr data-href="alumno/${encodeURIComponent(a.id)}" class="enlace"><td>${h(nombreAl(a))}${varios ? ` <span class="chip">${h(a.g)}</span>` : ''}</td>
+        return `<tr data-href="alumno/${encodeURIComponent(a.id)}" class="enlace"><td>${gTag(a, varios)}${h(nombreAl(a))}</td>
         <td class="${st.F ? 'n-f' : ''}">${st.F || ''}</td><td class="${st.R ? 'n-r' : ''}">${st.R || ''}</td><td>${st.J || ''}</td><td>${st['+'] || ''}</td><td class="${st['-'] ? 'n-f' : ''}">${st['-'] || ''}</td><td>${st.T || ''}</td><td>${st.M || ''}</td>
         <td class="${pct !== null && pct < 85 ? 'n-f' : ''}">${pct === null ? '—' : pct + ' %'}</td></tr>`; }).join('')}</tbody></table>` : '<div class="vacio">Sin alumnado.</div>'}
       <p class="muted small">En rojo: asistencia por debajo del 85 %. Toca un nombre para ver su ficha.</p></div>`;
@@ -485,7 +497,7 @@ function vNotas(cl) {
   if (!al.length) return `<div class="card">${cab}<div class="vacio">Sin alumnado.</div></div>`;
   if (evSel === 0) {
     const filas = al.map(a => { const ns = [1, 2, 3].map(e => EV.notaEval(cl.id, e, a.id).nota); const f = EV.notaFinal(cl.id, a.id); const c = cur ? EV.notaCriterios(cl.id, a.id, cur.criterios).nota : null;
-      return `<tr class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><td>${h(nombreAl(a))}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b></td><td>${EV.CALIF(f)}</td>${cur ? `<td class="muted">${fmt(c)}</td>` : ''}</tr>`; }).join('');
+      return `<tr class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><td>${gTag(a, verColores(cl))}${h(nombreAl(a))}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b></td><td>${EV.CALIF(f)}</td>${cur ? `<td class="muted">${fmt(c)}</td>` : ''}</tr>`; }).join('');
     return `<div class="card" style="overflow-x:auto">${cab}<h2>Evaluación final</h2><table class="tabla notas"><thead><tr><th>Alumno/a</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th><th></th>${cur ? '<th title="Nota calculada con los pesos de los criterios de la programación">Por criterios</th>' : ''}</tr></thead><tbody>${filas}</tbody></table>
       <p class="muted small">Final = media de las evaluaciones con nota. «Por criterios» usa los pesos de la programación y solo cuenta pruebas vinculadas a criterios.</p></div>` + estad;
   }
@@ -497,7 +509,7 @@ function vNotas(cl) {
     : `<th class="prueba suma" title="Suma de ${h(c.suma.partes.map(x => x.nombre).join(' + '))}, sobre 10">Σ ${h(c.suma.partes.map(x => x.nombre).join('+'))}</th>`).join('');
   const filas = al.map(a => {
     const { nota, medias } = EV.notaEval(cl.id, evSel, a.id, pr);
-    return `<tr><td class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${h(nombreAl(a))}</td>
+    return `<tr><td class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, verColores(cl))}${h(nombreAl(a))}</td>
       ${cols.map(c => { if (c.suma) { const v = EV.valorUnidad(c.suma, a.id); return `<td class="suma ${clsNota(v)}"><b>${fmt(v)}</b></td>`; }
         const k = EV.calif(c.p.id, a.id), v = EV.valor(k); return `<td class="${clsNota(v)}">${k?.np ? 'NP' : fmt(EV.bruto(k))}</td>`; }).join('')}
       ${tiposUsados.map(t => `<td class="med">${fmt(medias[t])}</td>`).join('')}
@@ -519,12 +531,12 @@ function vCalificar(id) {
     const c = EV.calif(p.id, a.id) || {};
     if (rub) {
       const r = c.rub || [], n = EV.valor(c);
-      return `<li class="rub-fila"><span class="nom">${h(nombreAl(a))}</span>
+      return `<li class="rub-fila"><span class="nom">${gTag(a, verColores(cl))}${h(nombreAl(a))}</span>
         <span class="rub">${R.criterios.map((k, j) => `<span class="rub-c" title="${h(k.k)}"><small>${h(k.k.slice(0, 6))}</small>${niv.map(v => `<button class="${r[j] === v ? 'on' : ''}" data-act="rub" data-p="${p.id}" data-al="${a.id}" data-j="${j}" data-v="${v}" title="${h(k.d?.[v - 1] || '')}">${v}</button>`).join('')}</span>`).join('')}
         <button class="np ${c.np ? 'on' : ''}" data-act="np" data-p="${p.id}" data-al="${a.id}" title="No entregado">NP</button>
         <b class="rub-nota ${clsNota(n)}">${c.np ? '0' : fmt(n) || '—'}</b></span></li>`;
     }
-    return `<li><span class="num">${i + 1}</span><span class="nom">${h(nombreAl(a))}</span>
+    return `<li><span class="num">${i + 1}</span><span class="nom">${gTag(a, verColores(cl))}${h(nombreAl(a))}</span>
       <input class="nota-in" type="text" inputmode="decimal" data-p="${p.id}" data-al="${a.id}" value="${c.np ? 'NP' : fmt(c.nota)}" placeholder="—"></li>`;
   }).join('');
   return cabecera(h(p.nombre), `<button class="btn mini sec" data-act="editarPrueba" data-id="${p.id}">✏️ Editar</button>`, `#clase/${encodeURIComponent(p.clase)}`) + `
@@ -706,7 +718,7 @@ function vLista(claseId, fecha, franja) {
   const filas = al.map(a => {
     const e = s.asis?.[a.id] || '', ms = s.marcas?.[a.id] || [];
     return `<li class="al-fila ${e ? 'est-' + ESTADOS[e].cls : ''}">
-      <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${h(nombreAl(a))}${varios ? ` <span class="chip">${h(a.g)}</span>` : ''}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}</span>
+      <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, varios)}${h(nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}</span>
       <span class="botones">
         ${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls} ${e === k ? 'on' : ''}" data-act="asis" data-al="${a.id}" data-k="${k}" title="${ESTADOS[k].txt}">${k}</button>`).join('')}
         <span class="sep"></span>
@@ -1248,6 +1260,12 @@ function aplicarHorario(cfg) {
     toast(`Horario ${c} cargado: ${M.all('clases', x => x.curso === c).length} clases.`);
     location.hash = 'hoy'; router();
   } catch (e) { toast(e.message, 5000); }
+}
+
+// ---------- Fase 5: tutoría (módulo aparte) ----------
+{
+  const T = TUT.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
+  Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
 }
 
 // ======================================================================
