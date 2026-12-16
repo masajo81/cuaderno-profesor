@@ -3,7 +3,7 @@
 // Móvil: "Traer de OneDrive" (abrir archivo) y "Enviar a OneDrive" (compartir).
 import { encrypt, decrypt } from './crypto.js';
 import { kvGet, kvSet, kvDel } from './db.js';
-import { S, fusionar, huella } from './model.js';
+import { S, COLS, fusionar, huella } from './model.js';
 
 export const ARCHIVO = 'cuaderno.txt';       // .txt: Chrome Android solo comparte tipos conocidos. El contenido va cifrado.
 const NOMBRE_CARPETA = 'Cuaderno del profesor MS';
@@ -145,6 +145,14 @@ export function programarGuardado() { clearTimeout(timer); timer = setTimeout(gu
 export const hayPendiente = () => !!timer;
 
 // ---------- móvil ----------
+// ¿Hay en este dispositivo algún registro que no esté (o esté más antiguo) en el archivo?
+function tieneNovedades(obj) {
+  for (const c of COLS) for (const r of Object.values(S.col[c])) {
+    const o = obj.col?.[c]?.[r.id];
+    if (!o || o.mod < r.mod) return true;
+  }
+  return false;
+}
 export async function importarArchivo(file, pedirPass) {
   const txt = await file.text();
   let obj;
@@ -156,8 +164,8 @@ export async function importarArchivo(file, pedirPass) {
   }
   const antes = huella();
   const n = fusionar(obj);
-  // Si tras fusionar el móvil queda igual que el archivo, no hay nada pendiente de enviar.
-  if (huella() === huella(obj)) await fijarSync(); else { estado.pendienteEnviar = true; emitir(); }
+  // Si el móvil no tiene nada que el archivo no tenga ya, no hay nada pendiente de enviar.
+  if (!tieneNovedades(obj)) await fijarSync(); else { estado.pendienteEnviar = true; emitir(); }
   return { n, cambiado: antes !== huella() };
 }
 export async function exportarArchivo() {
