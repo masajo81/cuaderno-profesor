@@ -166,3 +166,48 @@ export async function leerInformeFaltas(file) {
   if (!al.size) throw new Error('No se han encontrado alumnos en el informe.');
   return { grupo, desde, hasta, materias: [...materias], alumnos: [...al.values()] };
 }
+
+// ---------------- Stilus: «Resumen de incidencias de comportamiento» (PDF) ----------------
+// Una página (o más) por alumno: «Apellidos, Nombre (grupo)» arriba; cada incidencia es un bloque
+// que empieza en «Incidencia» (tipo y fecha), sigue con los hechos y la gravedad, «Materia» (sigla y profesor)
+// y «Medida» (corrección, detalle y periodo). Todo se lee en este dispositivo.
+export async function leerIncidencias(file) {
+  const pags = await paginas(await file.arrayBuffer());
+  if (!pags.some(p => p.some(i => /Resumen de incidencias/i.test(i.s)))) throw new Error('No parece el «Resumen de incidencias de comportamiento» de Stilus.');
+  const fecha = s => { const r = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); return r ? `${r[3].length === 2 ? '20' + r[3] : r[3]}-${r[2].padStart(2, '0')}-${r[1].padStart(2, '0')}` : null; };
+  const al = new Map();
+  for (const it of pags) {
+    const cab = it.find(i => i.x < 40 && i.y > 730 && i.y < 790 && /,/.test(i.s));
+    if (!cab) continue;
+    const m = cab.s.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+    const nombre = (m ? m[1] : cab.s).trim(), grupo = m ? m[2].trim() : '';
+    const reg = al.get(nombre) || { nombre, grupo, incidencias: [] };
+    const anclas = it.filter(i => /^Incidencia$/i.test(i.s)).sort((a, b) => b.y - a.y);
+    anclas.forEach((a, k) => {
+      const y0 = a.y, yFin = anclas[k + 1]?.y ?? 40;
+      const blq = it.filter(i => i.y <= y0 + 3 && i.y > yFin + 3);
+      const en = (y, x1, x2, tol = 2) => blq.filter(i => Math.abs(i.y - y) <= tol && i.x >= x1 && i.x < x2).sort((p, q) => p.x - q.x).map(i => i.s).join(' ').trim();
+      const fec = fecha(en(y0, 440, 600, 3));
+      const tipo = en(y0, 80, 440);
+      const mat = blq.find(i => /^Materia$/i.test(i.s) && i.y < y0);
+      const med = blq.find(i => /^Medida$/i.test(i.s) && i.y < y0);
+      const yMat = mat ? mat.y : y0 - 70;
+      const grav = blq.filter(i => i.x > 470 && i.y < y0 - 10 && i.y > yMat + 5).map(i => i.s).join(' ').trim();
+      const hechos = blq.filter(i => i.x >= 45 && i.x < 470 && i.y < y0 - 10 && i.y > yMat + 5).sort((p, q) => q.y - p.y || p.x - q.x)
+        .map(i => i.s).join(' ').replace(/^\S+:?\s{2,}/, '').trim();
+      const materia = mat ? en(mat.y, 80, 140) : '';
+      const profesor = mat ? en(mat.y, 200, 430, 3) : '';
+      let medida = '', detalle = '', desde = null, hasta = null;
+      if (med) {
+        medida = en(med.y, 100, 600);
+        const sig = blq.filter(i => i.y < med.y - 5 && i.y > med.y - 60 && i.x >= 100 && i.x < 200).sort((p, q) => q.y - p.y);
+        for (const s of sig) { const r = s.s.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})\s*-\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/); if (r) { desde = fecha(r[1]); hasta = fecha(r[2]); } else if (!detalle) detalle = s.s.trim(); }
+      }
+      if (fec || hechos) reg.incidencias.push({ fecha: fec, tipo, hechos, gravedad: grav, materia, profesor, medida, detalle, desde, hasta });
+    });
+    al.set(nombre, reg);
+  }
+  const alumnos = [...al.values()].filter(a => a.incidencias.length);
+  if (!alumnos.length) throw new Error('No encuentro incidencias en el PDF.');
+  return { alumnos, total: alumnos.reduce((s, a) => s + a.incidencias.length, 0) };
+}

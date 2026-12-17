@@ -11,7 +11,7 @@ import * as CAL from './calendario.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.9.4 · Fase 4+';
+const VERSION = '0.9.5 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -1327,7 +1327,7 @@ function aplicarHorario(cfg) {
 
 // ---------- Fase 5: tutoría (módulo aparte) ----------
 {
-  const S = STI.instalar({ h, cabecera, fechaCorta, toast, pintar, elegirArchivo, alumnosDe, nombreAl, gruposCurso, curso });
+  const S = STI.instalar({ CONV: TUT.CONV, h, cabecera, fechaCorta, toast, pintar, elegirArchivo, alumnosDe, nombreAl, gruposCurso, curso });
   Object.assign(VISTAS, S.VISTAS); Object.assign(SECCION, S.SECCION); Object.assign(ACCIONES, S.ACCIONES);
   const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fichaStilus: S.fichaAlumno, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
   const K = CAL.instalar({ h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
