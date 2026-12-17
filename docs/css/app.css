@@ -352,3 +352,4 @@ i.q.nota { background: #9aa5b5; }
 .dif { font-size: .85em; } .dif.sube, .dif.baja { font-weight: 700; }
 table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0,0,0,.12); }
 .eval-pr .pto-c { color: var(--acento, #2f7fd8); font-size: .9em; }
+.sel-al { padding: 8px 12px; } .sel-al .btn { flex: 0 0 auto; width: auto; min-width: 40px; } .sel-al select { font-size: 1rem; padding: 6px; }

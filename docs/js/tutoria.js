@@ -279,6 +279,16 @@ function fichaNotasAlumno(a) {
 }
 
 // ---------------- ficha de tutoría del alumno ----------------
+// Selector para cambiar de alumno sin salir de la ficha (desplegable + anterior / siguiente).
+function selectorAlumno(a) {
+  const g = M.get('grupos', a.grupo), al = X.alumnosDe(a.grupo), i = al.findIndex(x => x.id === a.id);
+  const ir = x => x ? `tutalumno/${encodeURIComponent(x.id)}` : '';
+  return `<div class="card no-imprimir sel-al"><div class="fila" style="gap:6px;flex-wrap:nowrap">
+    <button class="btn mini sec" ${i > 0 ? `data-href="${ir(al[i - 1])}"` : 'disabled'} title="Alumno anterior">◀</button>
+    <select id="tut-sel-al" aria-label="Cambiar de alumno" style="flex:1;min-width:0">${al.map((x, k) => `<option value="${X.h(x.id)}" ${x.id === a.id ? 'selected' : ''}>${k + 1}. ${X.h(X.nombreAl(x))}${nAmon(x.id) ? ` · ⚖️${nAmon(x.id)}` : ''}</option>`).join('')}</select>
+    <button class="btn mini sec" ${i < al.length - 1 ? `data-href="${ir(al[i + 1])}"` : 'disabled'} title="Alumno siguiente">▶</button></div>
+    <p class="muted small" style="margin:4px 0 0">${X.h(g?.nombre || '')} · ${i + 1} de ${al.length}</p></div>`;
+}
 function vTutAlumno(id) {
   const a = M.get('alumnos', id); if (!a) return X.cabecera('Alumno no encontrado', '', '#tutoria');
   const f = ficha(id), r = resumenAl(a);
@@ -290,7 +300,7 @@ function vTutAlumno(id) {
   const tl = [...r.cts.map(c => ({ f: c.fecha, html: filaContacto(c) })), ...convDe(id).map(c => ({ f: c.fecha, html: filaConv(c) })),
     ...obsDe(id).map(o => ({ f: o.fecha, html: `<li><span class="small fecha-c">${X.fechaCorta(o.fecha)}</span><span class="nom">📝 <span class="chip">${X.h(o.etiqueta || '')}</span> ${X.br(o.texto)}</span><button class="icono no" data-act="editarObs" data-id="${o.id}">✏️</button></li>` }))]
     .sort((x, y) => y.f.localeCompare(x.f));
-  return X.cabecera(`🎓 ${X.h(X.nombreAl(a))}`, `<button class="btn mini sec" data-href="alumno/${encodeURIComponent(id)}">Ficha de clase</button>`, '#tutoria') + `
+  return X.cabecera(`🎓 ${X.h(X.nombreAl(a))}`, `<button class="btn mini sec" data-href="alumno/${encodeURIComponent(id)}">Ficha de clase</button>`, '#tutoria') + selectorAlumno(a) + `
   <div class="card"><div class="fila" style="flex-wrap:wrap;gap:6px">
     <button class="btn mini no" data-act="nuevoContacto" data-al="${id}">+ Contacto familia</button>
     <button class="btn mini sec no" data-act="nuevaConv" data-al="${id}">+ Amonestación / incidencia</button>
@@ -536,6 +546,7 @@ const ACCIONES = {
 
 function onChange(e) {
   const t = e.target;
+  if (t.id === 'tut-sel-al') { location.hash = 'tutalumno/' + encodeURIComponent(t.value); return; }
   if (IMPACTA && t.id === 'acta-ev') { IMPACTA.ev = Number(t.value); return; }
   if (IMPACTA && t.matches?.('.acta-al')) { IMPACTA.mapa[t.dataset.n] = t.value; return X.pintar(); }
   if (!t.matches?.('.tev-in')) return;
