@@ -23,7 +23,7 @@ export function instalar(ctx) {
     if (t.id === 'sti-tipo') { IMP.tipo = t.value; IMP.mapa = autoMapa(IMP.cab, IMP.tipo); recalcular(); X.pintar(); }
     if (t.matches?.('.sti-al')) { IMP.manual[t.dataset.n] = t.value; recalcular(); X.pintar(); }
   });
-  return { VISTAS: { stilus: vStilus }, SECCION: { stilus: 'hoy' }, ACCIONES, fichaAlumno, faltasDe, resumenStilus: resumenDe };
+  return { VISTAS: { stilus: vStilus }, SECCION: { stilus: 'hoy' }, ACCIONES, fichaAlumno, faltasDe, resumenStilus: resumenDe, conectar: o => Object.assign(X, o) };
 }
 
 // ---------------- lectura de archivos ----------------
@@ -151,7 +151,7 @@ function recalcular() {
 function vStilus() {
   const cab = X.cabecera('🔄 Stilus', '', '#hoy');
   return cab + (IMP ? (IMP.tipo === 'informe' ? revisionInforme() : IMP.tipo === 'pdfInc' ? revisionIncidencias() : revision()) : parte() + `<div class="card no-imprimir"><h2>📥 Importar un listado de Stilus</h2>
-    <p class="small">Sube el PDF del informe <b>«Faltas de grupo por materia»</b> (Stilus Ausencias › Tutoría › Informes), el <b>«Resumen de incidencias de comportamiento»</b> o un listado en <b>Excel (.xlsx) o CSV</b>: datos de contacto, faltas o incidencias. La app lo lee aquí mismo; no sale de tu dispositivo.</p>
+    <p class="small">Sube el PDF del informe <b>«Faltas de grupo por materia»</b> (Stilus Ausencias › Tutoría › Informes), el <b>«Resumen de incidencias de comportamiento»</b>, el <b>acta de evaluación</b> (se abre en Tutoría) o un listado en <b>Excel (.xlsx) o CSV</b>: datos de contacto, faltas o incidencias. La app lo lee aquí mismo; no sale de tu dispositivo.</p>
     <button class="btn" data-act="stiImportar">📥 Elegir archivo</button>
     <p class="muted small">Reconoce las columnas por su nombre y te deja corregirlas antes de importar. Si se vuelve a importar el mismo listado no se duplica nada.</p></div>`);
 }
@@ -287,7 +287,11 @@ const ACCIONES = {
   async stiImportar() {
     const f = await X.elegirArchivo('.xlsx,.csv,.txt,.xls,.pdf'); if (!f) return;
     if (/\.pdf$/i.test(f.name)) {
-      let inf, inc; try { inf = await AC.leerInformeFaltas(f); } catch (e) { try { inc = await AC.leerIncidencias(f); } catch (e2) { return X.toast('No reconozco el PDF: debe ser el informe de faltas por materia o el resumen de incidencias de Stilus.', 7000); } }
+      let inf, inc; try { inf = await AC.leerInformeFaltas(f); } catch (e) { try { inc = await AC.leerIncidencias(f); } catch (e2) {
+        // ¿Acta de evaluación? Se pasa a la importación de Tutoría (notas de todas las materias).
+        let esActa = false; try { await AC.leerActa(f); esActa = true; } catch (e3) { }
+        if (esActa && X.importarActa) { X.toast('Es un acta de evaluación: la abro en Tutoría para revisarla.', 4000); return X.importarActa({ archivo: f }); }
+        return X.toast('No reconozco el PDF: debe ser el informe de faltas por materia, el resumen de incidencias o el acta de evaluación de Stilus.', 7000); } }
       if (inc) { IMP = { tipo: 'pdfInc', archivo: f.name, inc, manual: {} }; recalcular(); location.hash = 'stilus'; return X.pintar(); }
       IMP = { tipo: 'informe', archivo: f.name, inf, manual: {} }; recalcular(); location.hash = 'stilus'; return X.pintar();
     }

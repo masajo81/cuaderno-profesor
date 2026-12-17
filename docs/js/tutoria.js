@@ -395,8 +395,8 @@ async function formObs(o) {
 const ACCIONES = {
   tabTut({ t }) { tabTut = t; X.router(); },
   evTut({ e }) { evTut = Number(e); X.pintar(); },
-  async importarActa() {
-    const f = await X.elegirArchivo('.pdf,application/pdf'); if (!f) return;
+  async importarActa({ archivo } = {}) {
+    const f = archivo instanceof File ? archivo : await X.elegirArchivo('.pdf,application/pdf'); if (!f) return;
     let datos;
     try { datos = await AC.leerActa(f); } catch (e) { return X.toast(e.message, 6000); }
     const al = X.alumnosDe(grupoTutoria().id), idx = new Map(al.map(a => [claveNom(`${a.apellidos}, ${a.nombre}`), a.id]));
@@ -408,7 +408,7 @@ const ACCIONES = {
       mapa[x.nombre] = id || (al.some(a => !a.ficticio) ? '' : 'nuevo');
     }
     IMPACTA = { datos, ev: datos.ev ?? evTut, mapa };
-    tabTut = 'evaluaciones'; X.pintar();
+    tabTut = 'evaluaciones'; if (!/^#tutoria$/.test(location.hash)) location.hash = 'tutoria'; X.pintar();
   },
   actaCancelar() { IMPACTA = null; X.pintar(); },
   actaConfirmar() {
