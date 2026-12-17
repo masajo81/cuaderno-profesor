@@ -93,7 +93,21 @@ function filaCabecera(t) {
 const tokens = s => st(s).replace(/[^a-zñ ]/g, ' ').split(' ').filter(Boolean).sort().join(' ');
 function indiceAlumnos() {
   const al = X.gruposCurso().flatMap(g => X.alumnosDe(g.id));
-  return { al, idx: new Map(al.map(a => [tokens(`${a.apellidos} ${a.nombre}`), a.id])) };
+  // Varios alumnos pueden compartir nombre en distintos grupos: se guarda la lista y se prefiere el grupo de tutoría.
+  const tut = new Set(X.gruposCurso().filter(g => g.tutoria).map(g => g.id));
+  const orden = [...al].sort((a, b) => (tut.has(b.grupo) ? 1 : 0) - (tut.has(a.grupo) ? 1 : 0));
+  const idx = new Map();
+  for (const a of orden) { const k = tokens(`${a.apellidos} ${a.nombre}`); if (!idx.has(k)) idx.set(k, a.id); }
+  // Búsqueda tolerante: nombre exacto; si no, el único alumno cuyos nombres estén todos en el del archivo
+  // (o al revés), p. ej. con o sin segundo apellido. Primero en el grupo de tutoría.
+  const buscar = n => {
+    const k = tokens(n); if (idx.has(k)) return idx.get(k);
+    const t = new Set(k.split(' ').filter(Boolean)); if (t.size < 2) return '';
+    const cand = orden.filter(a => { const u = tokens(`${a.apellidos} ${a.nombre}`).split(' ').filter(Boolean); return u.length >= 2 && (u.every(x => t.has(x)) || [...t].every(x => u.includes(x))); });
+    const enTut = cand.filter(a => tut.has(a.grupo));
+    return (enTut.length === 1 ? enTut[0].id : cand.length === 1 ? cand[0].id : '');
+  };
+  return { al, idx, buscar };
 }
 function nombreDeFila(f, m) {
   if (m.nombre != null && f[m.nombre]) return String(f[m.nombre]);
@@ -123,12 +137,12 @@ function convDe(t) {
 }
 
 function recalcular() {
-  const { idx } = indiceAlumnos();
-  if (IMP.tipo === 'pdfInc') { IMP.filas = IMP.inc.alumnos.map(r => ({ r, n: r.nombre, id: IMP.manual[r.nombre] ?? idx.get(tokens(r.nombre)) ?? '' })); return; }
-  if (IMP.tipo === 'informe') { IMP.filas = IMP.inf.alumnos.map(r => ({ r, n: r.nombre, id: IMP.manual[r.nombre] ?? idx.get(tokens(r.nombre)) ?? '' })); return; }
+  const { buscar } = indiceAlumnos();
+  if (IMP.tipo === 'pdfInc') { IMP.filas = IMP.inc.alumnos.map(r => ({ r, n: r.nombre, id: IMP.manual[r.nombre] ?? (buscar(r.nombre) || null) ?? '' })); return; }
+  if (IMP.tipo === 'informe') { IMP.filas = IMP.inf.alumnos.map(r => ({ r, n: r.nombre, id: IMP.manual[r.nombre] ?? (buscar(r.nombre) || null) ?? '' })); return; }
   IMP.filas = IMP.datos.map(f => {
     const n = nombreDeFila(f, IMP.mapa);
-    const id = IMP.manual[n] ?? idx.get(tokens(n)) ?? '';
+    const id = IMP.manual[n] ?? (buscar(n) || null) ?? '';
     return { f, n, id };
   }).filter(x => x.n && x.f.some(c => c !== ''));
 }
@@ -224,7 +238,8 @@ function confirmarIncidencias() {
       M.put('tut_convivencia', { ...prev, id: rid, alumno: id, fecha: i.fecha || M.iso(new Date()), tipo: convIncidencia(i), descripcion: desc, medida, profesor: i.profesor, materia: i.materia, gravedad: i.gravedad, stilus: true, origen: 'stilus' }, { silencioso: true }); n++;
     }
   }
-  M.tocar(); IMP = null; X.toast(`Incidencias importadas: ${n}.`, 5000); X.pintar();
+  const sin = IMP.filas.filter(x => !x.id).reduce((s, x) => s + x.r.incidencias.length, 0);
+  M.tocar(); IMP = null; X.toast(`Incidencias importadas: ${n}${sin ? ` · ${sin} sin importar (alumno sin asignar)` : ''}. Están en Tutoría › Convivencia y en la ficha de cada alumno.`, 7000); X.pintar();
 }
 
 // ---------------- parte de faltas ----------------
