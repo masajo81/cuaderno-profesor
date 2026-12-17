@@ -317,3 +317,26 @@ tr.aviso-fila td { background: #fff6e5; }
   .aula { box-shadow: none; min-width: 0; zoom: .92; }
   .titulo-aula { display: block; position: static; font-size: 11pt; color: #000; margin-bottom: 4px; }
 }
+/* ---------- Calendario del curso ---------- */
+.cal-marco { overflow-x: auto; }
+.cal { border-collapse: collapse; font-size: .72rem; }
+.cal th, .cal td { padding: 2px 1px; border-left: 1px solid #eef1f5; vertical-align: middle; }
+.cal th.cal-cl { position: sticky; left: 0; background: #fff; text-align: left; white-space: nowrap; padding-right: 8px; z-index: 1; font-size: .8rem; }
+.cal th.cal-mes { text-align: left; font-weight: 800; color: var(--gris-osc); text-transform: capitalize; border-left: 2px solid #cfd6df; }
+.cal th.cal-tri { font-weight: 500; color: var(--muted); min-width: 24px; }
+.cal th.t1 { border-top: 3px solid #f2b880; } .cal th.t2 { border-top: 3px solid #8fc1e8; } .cal th.t3 { border-top: 3px solid #9fd5a8; }
+.cal td { white-space: nowrap; height: 24px; }
+.cal .hoy { background: #fff1e4; box-shadow: inset 0 0 0 1px var(--acc); }
+.cal td.fuera { background: repeating-linear-gradient(45deg, #f6f6f6 0 4px, #fff 4px 8px); }
+i.q { display: inline-block; width: 8px; height: 16px; margin: 0 1px; border-radius: 2px; vertical-align: middle; background: #e9edf2; }
+i.q.ud { background: var(--c); }
+i.q.prev { opacity: .55; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.55) 0 2px, transparent 2px 4px); }
+i.q.examen { background: var(--ko); }
+i.q.prueba { background: #b8860b; }
+i.q.sa { background: #7b4fc9; }
+i.q.vacio { background: #fff; box-shadow: inset 0 0 0 1px #c9d1db; }
+i.q.libre { background: #fff; box-shadow: inset 0 0 0 1px #9fd5a8; }
+i.q.nl { background: #d4d4d4; width: 4px; }
+i.q.nota { background: #9aa5b5; }
+.cal-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+.cal-det .tabla td { padding: 4px 6px; }

@@ -1,0 +1,163 @@
+// ======================================================================
+// Calendario de todo el curso: lo trabajado (diario), lo programado
+// (unidades pendientes repartidas en las clases que quedan) y los desfases.
+// ======================================================================
+import * as M from './model.js';
+import * as CU from './curriculo.js';
+
+let X;
+let claseCal = '';      // '' = todas
+
+// Calendario escolar supuesto de Castilla y León 2026-27 (Valladolid). Se confirma con el oficial.
+export const NO_LECTIVOS = [
+  ['2026-10-12', 'Fiesta Nacional'], ['2026-11-02', 'Todos los Santos (traslado)'], ['2026-12-07', 'No lectivo'], ['2026-12-08', 'Inmaculada'],
+  ['2026-12-23', 'Navidad', '2027-01-07'], ['2027-02-15', 'Carnaval', '2027-02-16'], ['2027-03-22', 'Semana Santa', '2027-03-29'],
+  ['2027-04-23', 'Día de Castilla y León'], ['2027-05-13', 'San Pedro Regalado (local)']
+];
+const TRIM = [{ n: 1, fin: '2026-12-22' }, { n: 2, fin: '2027-03-19' }, { n: 3, fin: '2027-06-18' }];
+const FIN_2BACH = '2027-05-21';
+const EXAMEN_CADA = { GEH: 1, HMC: 2, HART: 2 };
+
+export function instalar(ctx) {
+  X = ctx;
+  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'horario' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); } } };
+}
+
+const sumar = (f, d) => { const x = M.deIso(f); x.setDate(x.getDate() + d); return M.iso(x); };
+function noLectivos() {
+  const s = new Map();
+  for (const [ini, nom, fin] of NO_LECTIVOS) for (let f = ini; f <= (fin || ini); f = sumar(f, 1)) s.set(f, nom);
+  for (const c of M.all('calendario', c => c.tipo === 'festivo')) s.set(c.fecha, c.nombre || 'No lectivo');
+  return s;
+}
+const finDe = cl => /2º\s*Bach|HART/i.test(cl.nombre + ' ' + (M.get('materias', cl.materia)?.codigo || '')) ? FIN_2BACH : (X.curso()?.fin || TRIM[2].fin);
+const trimDe = f => (TRIM.find(t => f <= t.fin) || TRIM[2]).n;
+const colorUd = (i) => `hsl(${(i * 47 + 200) % 360} 62% 52%)`;
+
+// Plan completo de una clase: una entrada por hueco del horario
+export function planClase(cl, hoy) {
+  const nl = noLectivos(), ini = X.curso()?.inicio || '2026-09-14', fin = finDe(cl);
+  const fr = M.all('horario', x => x.curso === X.cursoId() && x.clase === cl.id);
+  const huecos = [];
+  for (let f = ini; f <= fin; f = sumar(f, 1)) {
+    const dia = M.DIAS[M.deIso(f).getDay()];
+    for (const x of fr.filter(x => x.dia === dia).sort((a, b) => a.franja - b.franja)) huecos.push({ fecha: f, franja: x.franja, nl: nl.get(f) || null });
+  }
+  const cur = CU.curriculoDe(cl.materia), cod = M.get('materias', cl.materia)?.codigo;
+  const uds = [...(cur?.unidades || [])].sort((a, b) => a.n - b.n);
+  const idx = new Map(uds.map((u, i) => [u.n, i]));
+  const ses = M.all('sesiones', s => s.clase === cl.id);
+  const pruebas = M.all('pruebas', p => p.clase === cl.id && p.tipo === 'examen' && p.fecha);
+  const lect = huecos.filter(h => !h.nl);
+  // 1) pasado: lo anotado
+  for (const hu of lect) {
+    if (hu.fecha > hoy) continue;
+    const s = ses.find(s => s.fecha === hu.fecha && String(s.franja) === String(hu.franja));
+    hu.tipo = !s ? 'vacio' : /^📝/.test(s.hecho || '') ? 'examen' : /^🗳️/.test(s.hecho || '') ? 'sa' : /^🗺️/.test(s.hecho || '') ? 'prueba' : s.unidad != null ? 'ud' : 'nota';
+    hu.ud = s?.unidad ?? null; hu.txt = (s?.hecho || '').split('\n')[0]; hu.sim = !!s?.sim; hu.hecho = true;
+  }
+  // 2) futuro: exámenes ya fijados y unidades pendientes
+  const fut = lect.filter(h => h.fecha > hoy);
+  for (const p of pruebas.filter(p => p.fecha > hoy)) { const hu = fut.find(h => h.fecha === p.fecha && !h.tipo); if (hu) Object.assign(hu, { tipo: 'examen', txt: `📝 ${p.nombre}`, fijo: true }); }
+  const av = CU.avanceDe(cl.id), hechas = new Set(av.hechas || []);
+  const usadas = CU.sesionesPorUnidad(cl.id);
+  // sesiones previstas por unidad: las de la programación o, si no las hay, las clases del trimestre repartidas
+  const porTrim = t => lect.filter(h => trimDe(h.fecha) === t).length;
+  const est = u => u.sesiones || Math.max(2, Math.floor(porTrim(u.trimestre || 1) * 0.85 / Math.max(1, uds.filter(x => (x.trimestre || 1) === (u.trimestre || 1)).length)));
+  // una unidad anterior a la que está en curso y ya trabajada en el diario cuenta como dada
+  const iAct = av.actual != null ? idx.get(av.actual) : null;
+  for (const u of uds) if (iAct != null && idx.get(u.n) < iAct && usadas[u.n]) hechas.add(u.n);
+  const pend = uds.filter(u => !hechas.has(u.n)).sort((a, b) => (a.n === av.actual ? -1 : b.n === av.actual ? 1 : a.n - b.n));
+  const cada = EXAMEN_CADA[cod] || 2;
+  let libres = fut.filter(h => !h.tipo), p = 0, desdeEx = 0, fijoUsado = false;
+  const proy = {};   // n → {ini, fin, sesiones}
+  for (const u of pend) {
+    const faltan = Math.max(1, est(u) - (u.n === av.actual ? (usadas[u.n] || 0) : 0));
+    for (let k = 0; k < faltan && p < libres.length; k++, p++) {
+      Object.assign(libres[p], { tipo: 'ud', ud: u.n, txt: `UD ${u.n}. ${u.titulo || ''}`, prev: true });
+      (proy[u.n] ||= { ini: libres[p].fecha, sesiones: 0 }).fin = libres[p].fecha; proy[u.n].sesiones++;
+    }
+    if (p >= libres.length) { (proy[u.n] ||= { sesiones: 0 }).noCabe = true; continue; }
+    desdeEx++;
+    if (desdeEx >= cada || u === pend.at(-1)) {
+      // si ya hay un examen fijado antes de la siguiente unidad, ese es el de este bloque
+      const fijo = !fijoUsado && fut.find(h => h.fijo && h.fecha >= (proy[u.n]?.fin || hoy));
+      if (fijo && fijo.fecha <= (libres[p]?.fecha || '9')) { fijoUsado = true; }
+      else if (p < libres.length) { Object.assign(libres[p], { tipo: 'examen', txt: `📝 Examen (previsto)`, prev: true }); p++; }
+      desdeEx = 0;
+    }
+  }
+  for (; p < libres.length; p++) Object.assign(libres[p], { tipo: 'libre', prev: true });
+  // 3) desfases por unidad y por trimestre
+  const avisos = [];
+  for (const u of pend) {
+    const pr = proy[u.n], t = u.trimestre || 1, finT = TRIM[t - 1]?.fin;
+    if (pr?.noCabe) avisos.push({ g: 'ko', t: `UD ${u.n} no cabe antes del final de curso (${X.fechaCorta(fin)}).` });
+    else if (pr && finT && pr.fin > finT) {
+      const tarde = lect.filter(h => h.fecha > finT && h.fecha <= pr.fin).length;
+      avisos.push({ g: 'warn', t: `UD ${u.n} (programada en el ${t}.º trimestre) acabaría el ${X.fechaCorta(pr.fin)}: ${tarde} sesiones tarde.` });
+    }
+  }
+  const sobran = libres.filter(h => h.tipo === 'libre').length;
+  const propuestas = [];
+  const retrasos = avisos.filter(a => a.g !== 'ok').length;
+  if (retrasos) {
+    const largas = pend.filter(u => est(u) >= 6).sort((a, b) => est(b) - est(a)).slice(0, 2);
+    if (largas.length) propuestas.push(`Recortar 1-2 sesiones en ${largas.map(u => `UD ${u.n} (${est(u)} ses.)`).join(' y ')}.`);
+    propuestas.push(`Juntar dos unidades en un mismo examen (gana 1 sesión por examen).`);
+    propuestas.push(`Trabajar una unidad como proyecto o SA en casa, con puesta en común en clase.`);
+  }
+  if (sobran > 3) propuestas.push(`Quedan ${sobran} sesiones libres al final: margen para repaso, SA, salida o recuperaciones.`);
+  return { huecos, uds, idx, proy, avisos, propuestas, sobran, fin, hechas, actual: av.actual, est, usadas };
+}
+
+// ---------------- vista ----------------
+function vCurso() {
+  if (!X.curso()) return X.cabecera('🗓️ Calendario del curso', '', '#horario');
+  const hoy = M.iso(new Date()), ini = X.curso()?.inicio || '2026-09-14';
+  const clases = X.clasesCurso().filter(c => !claseCal || c.id === claseCal);
+  // semanas (lunes) de inicio a final
+  const lunes = f => { const d = M.deIso(f), w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return M.iso(d); };
+  const semanas = []; for (let s = lunes(ini); s <= TRIM[2].fin; s = sumar(s, 7)) semanas.push(s);
+  const nl = noLectivos();
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  // cabecera de meses
+  const meses = []; semanas.forEach(s => { const m = M.deIso(sumar(s, 2)).getMonth(); if (!meses.length || meses.at(-1).m !== m) meses.push({ m, n: 1 }); else meses.at(-1).n++; });
+  const cabMes = `<tr><th class="cal-cl"></th>${meses.map(x => `<th colspan="${x.n}" class="cal-mes">${MES[x.m]}</th>`).join('')}</tr>`;
+  const cabTri = `<tr><th class="cal-cl"></th>${semanas.map(s => `<th class="cal-tri t${trimDe(s)} ${s <= hoy && hoy < sumar(s, 7) ? 'hoy' : ''}" title="Semana del ${X.fechaCorta(s)}">${M.deIso(s).getDate()}</th>`).join('')}</tr>`;
+  const planes = clases.map(cl => ({ cl, P: planClase(cl, hoy) }));
+  const filas = planes.map(({ cl, P }) => {
+    const celdas = semanas.map(s => {
+      const hs = P.huecos.filter(h => h.fecha >= s && h.fecha < sumar(s, 7));
+      const fuera = s > P.fin;
+      const cuadros = hs.map(hu => {
+        if (hu.nl) return `<i class="q nl" title="${X.fechaCorta(hu.fecha)} · ${X.h(hu.nl)}"></i>`;
+        const col = hu.ud != null && P.idx.has(hu.ud) ? colorUd(P.idx.get(hu.ud)) : '';
+        const cls = `q ${hu.tipo || ''} ${hu.prev ? 'prev' : ''} ${hu.sim ? 'sim' : ''}`;
+        return `<i class="${cls}" style="${col && (hu.tipo === 'ud') ? `--c:${col}` : ''}" title="${X.fechaCorta(hu.fecha)}${hu.prev ? ' (previsto)' : ''} · ${X.h(hu.txt || (hu.tipo === 'vacio' ? 'sin anotar' : hu.tipo === 'libre' ? 'libre' : ''))}"></i>`;
+      }).join('');
+      return `<td class="${s <= hoy && hoy < sumar(s, 7) ? 'hoy' : ''} ${fuera ? 'fuera' : ''}">${cuadros}</td>`;
+    }).join('');
+    return `<tr><th class="cal-cl"><span class="punto" style="background:${X.colorClase(cl)}"></span>${X.h(cl.corto || cl.nombre)}</th>${celdas}</tr>`;
+  }).join('');
+  const leyenda = `<div class="cal-ley small"><span><i class="q ud" style="--c:hsl(200 62% 52%)"></i> unidad (cada color, una UD)</span><span><i class="q ud prev" style="--c:hsl(200 62% 52%)"></i> previsto</span>
+    <span><i class="q examen"></i> examen</span><span><i class="q examen prev"></i> examen previsto</span><span><i class="q prueba"></i> prueba de mapa</span><span><i class="q sa"></i> situación de aprendizaje</span>
+    <span><i class="q vacio"></i> sin anotar</span><span><i class="q libre prev"></i> libre</span><span><i class="q nl"></i> no lectivo</span></div>`;
+  const detalle = planes.map(({ cl, P }) => `<div class="card cal-det"><h2><span class="punto" style="background:${X.colorClase(cl)}"></span>${X.h(cl.nombre)}</h2>
+    ${P.uds.length ? `<table class="tabla"><thead><tr><th></th><th class="izq">Unidad</th><th>Trim.</th><th>Previstas</th><th>Usadas</th><th class="izq">Fechas</th><th>Estado</th></tr></thead><tbody>
+    ${P.uds.map((u, i) => { const pr = P.proy[u.n], hecha = P.hechas.has(u.n), act = P.actual === u.n;
+      const ses = P.huecos.filter(h => h.hecho && h.ud === u.n && h.tipo === 'ud').map(h => h.fecha);
+      const fechas = hecha ? (ses.length ? `${X.fechaCorta(ses[0])} – ${X.fechaCorta(ses.at(-1))}` : '') : pr ? (pr.noCabe ? '<span class="n-f">no cabe</span>' : `${act && ses.length ? X.fechaCorta(ses[0]) : X.fechaCorta(pr.ini)} – ${X.fechaCorta(pr.fin)}`) : '';
+      const tarde = !hecha && pr && !pr.noCabe && pr.fin > (TRIM[(u.trimestre || 1) - 1]?.fin || '9');
+      return `<tr><td><i class="q ud" style="--c:${colorUd(i)}"></i></td><td class="izq">UD ${u.n}. ${X.h(u.titulo || '')}</td><td>${u.trimestre || ''}.º</td><td>${P.est(u)}${u.sesiones ? '' : '<span class="muted" title="Estimadas: la programación no da sesiones">*</span>'}</td><td>${P.usadas[u.n] || ''}</td>
+        <td class="izq small">${fechas}</td><td>${hecha ? '<span class="chip est-j">✓ dada</span>' : act ? '<span class="chip tutor">▶ en curso</span>' : tarde || pr?.noCabe ? '<span class="chip alerta">⚠ desfase</span>' : '<span class="chip">programada</span>'}</td></tr>`; }).join('')}
+    </tbody></table>` : '<p class="muted small">Sin programación cargada (Ajustes › Programaciones).</p>'}
+    ${P.avisos.length ? `<div class="aviso"><span>${P.avisos.map(a => '⚠️ ' + X.h(a.t)).join('<br>')}</span></div>` : '<p class="small">✅ Al ritmo actual, la programación cabe en cada trimestre.</p>'}
+    ${P.propuestas.length ? `<p class="small"><b>Posibles cambios:</b></p><ul class="small">${P.propuestas.map(t => `<li>${X.h(t)}</li>`).join('')}</ul>` : ''}</div>`).join('');
+  const filtro = `<div class="tabs mini no-imprimir">${[['', 'Todas'], ...X.clasesCurso().map(c => [c.id, c.corto || c.nombre])].map(([id, t]) => `<button class="${claseCal === id ? 'on' : ''}" data-act="calClase" data-c="${id}">${X.h(t)}</button>`).join('')}</div>`;
+  return X.cabecera('🗓️ Calendario del curso', '', '#horario') + filtro + `
+    <div class="card"><div class="cal-marco"><table class="cal"><thead>${cabMes}${cabTri}</thead><tbody>${filas}</tbody></table></div>${leyenda}
+      <p class="muted small">Hasta hoy: lo anotado en el diario (incluida la simulación). Desde mañana: las unidades pendientes en el orden de la programación, con las sesiones que indica (* = estimadas) y un examen cada ${Object.entries(EXAMEN_CADA).map(([k, v]) => `${v} UD en ${k}`).join(', ')}.
+      Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Vacaciones y festivos supuestos: ${NO_LECTIVOS.map(x => x[1]).join(', ')} (revisar con el calendario oficial).</p></div>
+    ${detalle}`;
+}

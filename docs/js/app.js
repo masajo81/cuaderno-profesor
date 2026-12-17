@@ -7,8 +7,9 @@ import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
+import * as CAL from './calendario.js';
 
-const VERSION = '0.7.0 · Fase 5';
+const VERSION = '0.7.1 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -841,7 +842,7 @@ function vHorario() {
     }).join('')}</tr>`;
   }
   const leyenda = M.all('materias', m => m.curso === cursoId).map(m => `<span class="chip" style="background:${m.color};color:#fff">${h(m.nombre)}</span>`).join(' ');
-  return cabecera(`Horario ${h(cursoId)}`) + `<div class="card" style="overflow-x:auto">
+  return cabecera(`Horario ${h(cursoId)}`, `<button class="btn mini" data-href="curso">🗓️ Curso completo</button>`) + `<div class="card" style="overflow-x:auto">
     <table class="semana"><thead><tr><th class="h"></th>${dias.map(d => `<th>${M.DIAS_TXT[d]}</th>`).join('')}</tr></thead><tbody>${filas}</tbody></table>
     <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap">${leyenda}</div></div>`;
 }
@@ -1278,6 +1279,8 @@ function aplicarHorario(cfg) {
 // ---------- Fase 5: tutoría (módulo aparte) ----------
 {
   const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
+  const K = CAL.instalar({ h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
+  Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
 }
 

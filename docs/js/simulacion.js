@@ -23,7 +23,8 @@ const ACTIVIDADES = {
 const PLAN = {
   GEH: {
     uds: [[0, 3], [1, 9], [2, 10], [3, 8]],
-    examenes: [[[0], 'Examen T0'], [[1], 'Examen T1'], [[2], 'Examen T2', { despues: '2026-11-27' }],
+    // Octubre y noviembre (fechas exactas no anotadas: a mediados de mes) y diciembre (Outlook)
+    examenes: [[[0, 1], 'Examen T0-1', { despues: '2026-10-13' }], [[2], 'Examen T2', { despues: '2026-11-15' }],
       [[3], 'Examen T3', { fecha: { 'GEH-3D': '2026-12-16', 'GEH-3E': '2026-12-17', 'GEH-3A': '2026-12-18' } }]],
     fijos: [
       { nombre: '🗺️ Examen de mapa: España político', unidad: 2, fecha: { 'GEH-3E': '2026-10-22', 'GEH-3A': '2026-10-23', 'GEH-3D': '2026-10-23' } },
@@ -144,8 +145,9 @@ export function simular(cursoId, hoy, fechasExamen = {}) {
     const exs = seq.filter(s => s.tipo === 'ex');   // un examen en dos partes (PE + PP) cuenta cuando están las dos
     const exHechos = new Set(exs.filter(s => exs.filter(x => x.uds === s.uds).every(hecho)).flatMap(s => s.uds));
     if (ultimaUd == null || exHechos.has(ultimaUd)) { const pend = exs.find(s => !exHechos.has(s.uds[0]) && exs.filter(x => x.uds === s.uds).some(hecho)); if (pend) ultimaUd = pend.uds.at(-1); }
-    const hechas = plan.uds.map(([n]) => n).filter(n => exHechos.has(n));
     const actual = ultimaUd != null && !exHechos.has(ultimaUd) ? ultimaUd : null;
+    const iAct = actual != null ? plan.uds.findIndex(([n]) => n === actual) : -1;
+    const hechas = plan.uds.map(([n]) => n).filter((n, i) => exHechos.has(n) || (iAct >= 0 && i < iAct));
     M.put('avance', { id: cl.id, hechas, actual, sim: true }, { silencioso: true });
     // 6) exámenes futuros (ya fijados) como prueba y tarea
     for (const s of seq.filter(s => s.futuro)) {
