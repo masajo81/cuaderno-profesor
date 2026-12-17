@@ -11,7 +11,7 @@ import * as CAL from './calendario.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.9.3 · Fase 4+';
+const VERSION = '0.9.4 · Fase 4+';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -509,6 +509,7 @@ function vNotas(cl) {
   const evs = [1, 2, 3].map(e => `<button class="${e === evSel ? 'on' : ''}" data-act="evSel" data-e="${e}">${e}.ª ev.</button>`).join('') + `<button class="${evSel === 0 ? 'on' : ''}" data-act="evSel" data-e="0">Final</button>`;
   const cab = `<div class="fila" style="flex-wrap:wrap;gap:6px"><div class="tabs mini">${evs}</div>
     ${evSel ? `<button class="btn mini no" data-act="nuevaPrueba" data-clase="${cl.id}">+ Prueba</button>
+    <button class="btn mini sec no" data-act="examenesPlan" data-clase="${cl.id}" title="Crea las columnas de los examenes previstos en la programacion">📅 Exámenes de la programación</button>
     <button class="btn mini sec no" data-act="ponderar" data-clase="${cl.id}">⚖️ Ponderación</button>` : ''}
     <button class="btn mini sec no" data-act="importarExcel" data-clase="${cl.id}">📥 Importar Excel</button></div>`;
   if (!al.length) return `<div class="card">${cab}<div class="vacio">Sin alumnado.</div></div>`;
@@ -658,6 +659,45 @@ async function formRubrica(R) {
   if (!criterios.length) return toast('Escribe al menos un criterio.');
   M.put('rubricas', { ...(R.id ? R : {}), nombre: r.nombre.trim(), niveles, criterios });
   toast('Rúbrica guardada.'); pintar();
+}
+
+// ---------- Exámenes de la programación: columnas de examen según el calendario del curso ----------
+// Propone un examen por unidad (fecha prevista en el plan de la clase); el docente revisa la lista antes de crear.
+const FIN_EV = { 1: '2026-12-22', 2: '2027-03-19', 3: '2027-06-18' };
+const nomExamen = n => `EX. T${n}`;
+async function examenesPlan(claseId) {
+  const cl = M.get('clases', claseId), hoy = M.iso(new Date()), ev = evSel || 2;
+  let plan = null; try { plan = CAL.planClase(cl, hoy); } catch (e) { plan = null; }
+  const props = new Map();   // unidad → fecha
+  // 1) la unidad que se está dando ahora: su examen, hoy (si no tiene otro previsto más adelante)
+  const actual = CU.avanceDe(cl.id).actual ?? plan?.actual ?? null;
+  // 2) exámenes del plan (también los de las 3 últimas semanas que aún no tienen columna) hasta el final de la evaluación;
+  //    la unidad es la de la sesión anterior al examen
+  const desde = M.iso(new Date(Date.now() - 21 * 864e5));
+  const tieneExamen = n => EV.pruebasDe(cl.id).some(p => p.tipo === 'examen' && new RegExp('(^|\\D)' + n + '(\\D|$)').test(p.nombre.replace(/^\D*/, '')));
+  let ud = null;
+  for (const h of plan?.huecos || []) {
+    if (h.tipo !== 'examen' && h.ud != null) ud = h.ud;
+    if (h.tipo === 'examen' && h.fecha >= desde && h.fecha <= FIN_EV[ev] && ud != null && !props.has(ud) && !tieneExamen(ud)) props.set(ud, h.fecha);
+  }
+  if (actual != null && !props.has(Number(actual)) && !tieneExamen(Number(actual))) props.set(Number(actual), hoy);
+  const ya = new Set(EV.pruebasDe(cl.id).map(p => EV.sinTildes(p.nombre).replace(/[^a-z0-9]/g, '')));
+  const lineas = [...props].sort((a, b) => a[1].localeCompare(b[1])).map(([n, f]) => `${nomExamen(n)} | ${f}${ya.has(EV.sinTildes(nomExamen(n)).replace(/[^a-z0-9]/g, '')) ? ' | ya existe' : ''}`).join('\n');
+  const r = await modal(`<h2>📅 Exámenes de la programación · ${h(cl.nombre)}</h2>
+    <p class="small">Exámenes previstos para la <b>${ev}.ª evaluación</b> según el calendario del curso (uno por unidad). Revisa la lista: una línea por examen, <b>Nombre | fecha (aaaa-mm-dd)</b>. Puedes cambiar fechas, borrar o añadir líneas.</p>
+    <label class="campo">Evaluación</label><select name="ev">${[1, 2, 3].map(e => `<option value="${e}" ${e === ev ? 'selected' : ''}>${e}.ª evaluación</option>`).join('')}</select>
+    <label class="campo">Exámenes</label><textarea name="lista" style="min-height:160px" placeholder="EX. T3 | ${hoy}">${h(lineas)}</textarea>
+    <p class="muted small">Se llaman como las columnas de tus Excel («EX. T3»): al importar el Excel, las notas caen en la misma columna. Los que ya existen no se duplican.</p>${botonesModal('Crear')}`);
+  if (!r) return;
+  let n = 0;
+  for (const lin of r.lista.split(/\r?\n/).map(l => l.trim()).filter(Boolean)) {
+    const [nombre, fecha = ''] = lin.split('|').map(x => x.trim());
+    if (!nombre) continue;
+    const k = EV.sinTildes(nombre).replace(/[^a-z0-9]/g, '');
+    if (EV.pruebasDe(cl.id).some(p => EV.sinTildes(p.nombre).replace(/[^a-z0-9]/g, '') === k)) continue;
+    M.put('pruebas', { clase: cl.id, ev: Number(r.ev), tipo: 'examen', nombre, fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : '', criterios: [], max: 10 }); n++;
+  }
+  evSel = Number(r.ev); toast(n ? `Creados ${n} exámenes.` : 'No había exámenes nuevos que crear.'); pintar();
 }
 
 async function formPrueba(p) {
@@ -1108,6 +1148,7 @@ const ACCIONES = {
 
   // ---- notas ----
   evSel({ e }) { evSel = Number(e); pintar(); },
+  async examenesPlan({ clase }) { await examenesPlan(clase); },
   async nuevaPrueba({ clase }) { await formPrueba({ clase, ev: evSel, tipo: 'examen', fecha: M.iso(new Date()), criterios: [] }); },
   async editarPrueba({ id }) { await formPrueba(M.get('pruebas', id)); },
   async ponderar({ clase }) {
@@ -1161,7 +1202,10 @@ const ACCIONES = {
         const hojaN = clave(hj.nombre).replace(/[^a-z0-9]/g, '');
         for (const c of A.columnas) {
           if (!c.tipo || !IMP.evs.includes(c.ev)) continue;
-          const pid = `${cl.id}|xl|${hojaN}|${c.letra}`;
+          // Si ya hay una prueba creada en la app con el mismo nombre (p. ej. «EX. T3» de la programación), se usa esa columna.
+          const kNom = EV.sinTildes(c.cab || c.letra).replace(/[^a-z0-9]/g, '');
+          const previa = M.all('pruebas', p => p.clase === cl.id && Number(p.ev) === c.ev && p.origen !== 'excel' && EV.sinTildes(p.nombre).replace(/[^a-z0-9]/g, '') === kNom)[0];
+          const pid = previa?.id || `${cl.id}|xl|${hojaN}|${c.letra}`;
           const max = c.max || 10;
           M.put('pruebas', { ...(M.get('pruebas', pid) || { criterios: [], fecha: '' }), id: pid, clase: cl.id, ev: c.ev, tipo: c.tipo, nombre: c.cab || c.letra, origen: 'excel', orden: c.col, max, suma: c.suma ? `${cl.id}|${hojaN}|${c.suma}` : null }, { silencioso: true });
           nPruebas++;
