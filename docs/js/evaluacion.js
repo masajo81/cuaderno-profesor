@@ -51,10 +51,13 @@ export const bruto = c => c == null ? null : c.np ? 0 : c.rub ? notaRubrica(c.ru
 export const valor = c => { const b = bruto(c); if (b == null) return null; const p = M.get('pruebas', c.prueba); return c.rub ? b : b * 10 / maxDe(p); };
 // Agrupa las pruebas que se suman (mismo «suma») en una sola nota sobre 10.
 // Devuelve [{ id, tipo, criterios, partes:[pruebas] }]
+// Criterios de una prueba (los marcados o, si no, los del mapa de la programación: competencias.js).
+let critDe = p => p.criterios || [];
+export const usarCriterios = fn => { critDe = fn; };
 export function unidadesDeNota(pruebas) {
   const grupos = new Map();
   for (const p of pruebas) { const k = p.suma ? 'suma:' + p.suma : p.id; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p); }
-  return [...grupos.values()].map(ps => ({ id: ps[0].id, tipo: ps.find(p => p.tipo === 'examen')?.tipo || ps[0].tipo, criterios: [...new Set(ps.flatMap(p => p.criterios || []))], partes: ps }));
+  return [...grupos.values()].map(ps => ({ id: ps[0].id, tipo: ps.find(p => p.tipo === 'examen')?.tipo || ps[0].tipo, criterios: [...new Set(ps.flatMap(p => critDe(p)))], partes: ps }));
 }
 // Nota sobre 10 de una unidad (prueba sola o suma de partes). Si falta alguna parte, provisional con las que hay.
 export function valorUnidad(u, alumno) {
