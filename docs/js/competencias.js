@@ -50,6 +50,14 @@ export function criteriosDe(p) {
   return ids;
 }
 
+// Lo que evalúa una prueba: criterios, competencias específicas, descriptores y competencias clave.
+export function evaluaPrueba(p) {
+  const cl = M.get('clases', p.clase), cur = cl && curDe(cl), ids = criteriosDe(p);
+  const crit = (cur?.criterios || []).filter(c => ids.includes(c.id));
+  const desc = [...new Set(crit.flatMap(c => c.descriptores || []))];
+  return { crit, ces: [...new Set(crit.map(c => c.ce))], desc, clave: Object.keys(CLAVE).filter(k => desc.some(d => claveDe(d) === k)), auto: !p.criterios?.length };
+}
+export const textoEvalua = p => { const e = evaluaPrueba(p); return e.crit.length ? `Criterios ${e.crit.map(c => c.id).join(', ')}${e.auto ? ' (mapa)' : ''} · CE ${e.ces.join(', ')} · ${e.clave.join(', ')}` : ''; };
 const media = (pares) => { let s = 0, w = 0; for (const [v, p] of pares) if (v != null) { s += v * p; w += p; } return w ? s / w : null; };
 
 // Desglose completo de un alumno en una clase.
@@ -64,7 +72,8 @@ export function desglose(cl, alumnoId, ev = null) {
   const descs = Object.entries(desc).map(([d, cs]) => ({ d, nota: media(cs.map(c => [c.nota, c.peso])), criterios: cs }));
   const clave = Object.keys(CLAVE).map(k => { const cs = crit.filter(c => (c.descriptores || []).some(d => claveDe(d) === k));
     return { k, nota: media(cs.map(c => [c.nota, c.peso])), criterios: cs, descs: descs.filter(x => claveDe(x.d) === k) }; }).filter(x => x.criterios.length);
-  return { crit, ces, descs, clave, nota: media(conNota.map(c => [c.nota, c.peso])), cubierto: conNota.reduce((s, c) => s + c.peso, 0), total: crit.reduce((s, c) => s + c.peso, 0) };
+  const mCE = media(ces.map(c => [c.nota, c.peso])), cc = clave.filter(c => c.nota != null), mClave = cc.length ? cc.reduce((s, c) => s + c.nota, 0) / cc.length : null;
+  return { crit, ces, descs, clave, mCE, mClave, nota: media(conNota.map(c => [c.nota, c.peso])), cubierto: conNota.reduce((s, c) => s + c.peso, 0), total: crit.reduce((s, c) => s + c.peso, 0) };
 }
 
 export function instalar(ctx) {
@@ -101,18 +110,20 @@ function vCompetencias(cl) {
   const colFin = x => `<td class="${X.clsNota(x.fin)} col-fin"><b>${X.fmt(x.fin)}</b></td>`;
   const thFin = `<th class="col-fin" title="${ev ? `Nota de la ${ev}.ª evaluación (por instrumentos)` : 'Nota final del curso (media de las evaluaciones)'}">Final</th>`;
   const pieFin = `<td class="col-fin">${X.fmt(prom(x => x.fin))}</td>`;
+  const colMedia = n => `<td class="col-fin ${X.clsNota(n)}"><b>${X.fmt(n)}</b></td>`;
+  const resta = (a, b) => a != null && b != null ? a - b : null;
   const crit = cur.criterios;
   const tCrit = `<table class="tabla notas comp"><thead><tr><th class="izq">Alumno/a</th>${crit.map(c => `<th title="${X.h(c.texto)} · CE ${c.ce} · ${X.fmt(c.peso)} %">${X.h(c.id)}<br><small class="muted">${X.fmt(c.peso)}%</small></th>`).join('')}<th title="Nota ponderada por los pesos de los criterios">Por criterios</th>${thFin}<th title="Nota por criterios − nota final">Dif.</th></tr></thead><tbody>
     ${D.map(x => `<tr>${nomb(x.a, true)}${x.d.crit.map(c => celda(c.nota, x.fin)).join('')}<td class="${X.clsNota(x.d.nota)}"><b>${X.fmt(x.d.nota)}</b></td>${colFin(x)}${celdaDif(x.dif)}</tr>`).join('')}</tbody>
     <tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${crit.map((c, i) => celda(prom(x => x.d.crit[i].nota), prom(x => x.fin))).join('')}<td>${X.fmt(prom(x => x.d.nota))}</td>${pieFin}${celdaDif(prom(x => x.dif))}</tr></tfoot></table>`;
   const ces = D[0]?.d.ces || [];
-  const tCE = `<table class="tabla notas comp"><thead><tr><th class="izq">Alumno/a</th>${ces.map(c => `<th title="Criterios ${c.criterios.map(x => x.id).join(', ')} · ${X.fmt(c.peso)} % de la nota">CE ${X.h(c.n)}<br><small class="muted">${X.fmt(c.peso)}%</small></th>`).join('')}${thFin}</tr></thead><tbody>
-    ${D.map(x => `<tr>${nomb(x.a)}${x.d.ces.map(c => celda(c.nota, x.fin)).join('')}${colFin(x)}</tr>`).join('')}</tbody>
-    <tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${ces.map((c, i) => celda(prom(x => x.d.ces[i].nota), prom(x => x.fin))).join('')}${pieFin}</tr></tfoot></table>`;
+  const tCE = `<table class="tabla notas comp"><thead><tr><th class="izq">Alumno/a</th>${ces.map(c => `<th title="Criterios ${c.criterios.map(x => x.id).join(', ')} · ${X.fmt(c.peso)} % de la nota">CE ${X.h(c.n)}<br><small class="muted">${X.fmt(c.peso)}%</small></th>`).join('')}<th class="col-fin" title="Media de las competencias específicas, ponderada con su peso">Media CE</th>${thFin}<th title="Media CE − nota final">Dif.</th></tr></thead><tbody>
+    ${D.map(x => `<tr>${nomb(x.a)}${x.d.ces.map(c => celda(c.nota, x.fin)).join('')}${colMedia(x.d.mCE)}${colFin(x)}${celdaDif(resta(x.d.mCE, x.fin))}</tr>`).join('')}</tbody>
+    <tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${ces.map((c, i) => celda(prom(x => x.d.ces[i].nota), prom(x => x.fin))).join('')}${colMedia(prom(x => x.d.mCE))}${pieFin}${celdaDif(prom(x => resta(x.d.mCE, x.fin)))}</tr></tfoot></table>`;
   const cl0 = D[0]?.d.clave || [];
-  const tClave = `<table class="tabla notas comp"><thead><tr><th class="izq">Alumno/a</th>${cl0.map(c => `<th title="${X.h(CLAVE[c.k])} · descriptores ${c.descs.map(x => x.d).join(', ')}">${c.k}</th>`).join('')}${thFin}</tr></thead><tbody>
-    ${D.map(x => `<tr>${nomb(x.a)}${x.d.clave.map(c => celda(c.nota, x.fin)).join('')}${colFin(x)}</tr>`).join('')}</tbody>
-    <tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${cl0.map((c, i) => celda(prom(x => x.d.clave[i].nota), prom(x => x.fin))).join('')}${pieFin}</tr></tfoot></table>`;
+  const tClave = `<table class="tabla notas comp"><thead><tr><th class="izq">Alumno/a</th>${cl0.map(c => `<th title="${X.h(CLAVE[c.k])} · descriptores ${c.descs.map(x => x.d).join(', ')}">${c.k}</th>`).join('')}<th class="col-fin" title="Media de las competencias clave">Media CC</th>${thFin}<th title="Media CC − nota final">Dif.</th></tr></thead><tbody>
+    ${D.map(x => `<tr>${nomb(x.a)}${x.d.clave.map(c => celda(c.nota, x.fin)).join('')}${colMedia(x.d.mClave)}${colFin(x)}${celdaDif(resta(x.d.mClave, x.fin))}</tr>`).join('')}</tbody>
+    <tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${cl0.map((c, i) => celda(prom(x => x.d.clave[i].nota), prom(x => x.fin))).join('')}${colMedia(prom(x => x.d.mClave))}${pieFin}${celdaDif(prom(x => resta(x.d.mClave, x.fin)))}</tr></tfoot></table>`;
   const barras = cl0.map((c, i) => { const n = prom(x => x.d.clave[i].nota); const p = n == null ? 0 : n * 10;
     return `<div class="barra-mat"><span class="et" title="${X.h(CLAVE[c.k])}">${c.k}</span><span class="bar"><span style="width:${p}%;background:${n == null ? '#ccc' : n < 5 ? 'var(--ko)' : n < 7 ? 'var(--warn)' : 'var(--ok)'}"></span></span><span class="small">${X.h(CLAVE[c.k])} · <b>${X.fmt(n)}</b></span></div>`; }).join('');
   // Resumen de variaciones: alumnos cuya nota por criterios se aparta de la final
@@ -125,8 +136,14 @@ function vCompetencias(cl) {
     ${cruza.length ? `<p class="small">⚠️ <b>Cambian de aprobado a suspenso o al revés (${cruza.length}):</b> ${cruza.map(x => `${X.h(X.nombreAl(x.a))} (${X.fmt(x.fin)} → ${X.fmt(x.d.nota)})`).join(', ')}</p>` : ''}
     ${!sube.length && !baja.length && !cruza.length ? '<p class="muted small">Sin variaciones importantes.</p>' : ''}</div>`;
   const pr = EV.pruebasDe(cl.id, ev), auto = pr.filter(p => !p.criterios?.length).length;
+  // Qué evalúa cada prueba (criterios ●, competencias específicas y clave)
+  const tPr = pr.length ? `<table class="tabla comp eval-pr"><thead><tr><th class="izq">Prueba</th><th>Ev.</th>${crit.map(c => `<th title="${X.h(c.texto)} · CE ${c.ce}">${X.h(c.id)}</th>`).join('')}<th class="izq">Comp. específicas</th><th class="izq">Comp. clave</th></tr></thead><tbody>
+    ${pr.map(p => { const e = evaluaPrueba(p), s = new Set(e.crit.map(c => c.id));
+      return `<tr><td class="izq enlace" data-href="calificar/${encodeURIComponent(p.id)}"><span class="tp tp-${p.tipo}"></span>${X.h(p.nombre)} <small class="muted">${X.h(EV.TIPOS[p.tipo] || '')}${e.auto ? ' · mapa' : ''}</small></td><td>${p.ev}.ª</td>${crit.map(c => `<td class="pto-c">${s.has(c.id) ? '●' : ''}</td>`).join('')}<td class="izq small">${e.ces.map(n => `<span class="chip">CE ${n}</span>`).join(' ')}</td><td class="izq small">${e.clave.map(k => `<span class="chip" title="${X.h(CLAVE[k])}">${k}</span>`).join(' ')}</td></tr>`; }).join('')}</tbody>
+    <tfoot><tr class="pie"><td class="izq"><b>Pruebas por criterio</b></td><td></td>${crit.map(c => { const k = pr.filter(p => criteriosDe(p).includes(c.id)).length; return `<td class="${k ? '' : 'n-f'}">${k}</td>`; }).join('')}<td></td><td></td></tr></tfoot></table>` : '<div class="vacio">Sin pruebas en este periodo.</div>';
   return `<div class="card">${evs}<p class="small">Cada prueba cuenta en los criterios que evalúa (los marcados en la prueba o, si no hay, los del <b>mapa criterial de la programación</b>${auto ? `: ${auto} de ${pr.length} pruebas usan el mapa` : ''}). La nota de cada criterio es la media de sus pruebas; la de cada competencia específica y cada competencia clave, la media de sus criterios ponderada con su peso.</p></div>
   ${resumen}
+  <div class="card" style="overflow-x:auto"><h2>🗂️ Qué evalúa cada prueba</h2>${tPr}<p class="muted small">● = criterio que evalúa la prueba. «mapa» = sin criterios marcados: se aplica el mapa de la programación (márcalos en la prueba con ✏️). En rojo, criterios sin ninguna prueba en este periodo.</p></div>
   <div class="card" style="overflow-x:auto"><h2>📏 Por criterio de evaluación</h2>${tCrit}</div>
   <div class="card" style="overflow-x:auto"><h2>🎯 Por competencia específica</h2>${tCE}</div>
   <div class="card" style="overflow-x:auto"><h2>🧩 Por competencia clave</h2>${tClave}<h3 class="sti-dia">Media del grupo</h3>${barras}

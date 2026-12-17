@@ -351,3 +351,4 @@ i.q.nota { background: #9aa5b5; }
 .var { font-size: .7em; margin-left: 2px; } .var.sube, .dif.sube { color: #2f7d5b; } .var.baja, .dif.baja { color: var(--ko); }
 .dif { font-size: .85em; } .dif.sube, .dif.baja { font-weight: 700; }
 table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0,0,0,.12); }
+.eval-pr .pto-c { color: var(--acento, #2f7fd8); font-size: .9em; }

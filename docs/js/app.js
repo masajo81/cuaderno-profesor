@@ -11,7 +11,7 @@ import * as CAL from './calendario.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.9.2 · Fase 4+';
+const VERSION = '0.9.3 · Fase 4+';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -522,7 +522,7 @@ function vNotas(cl) {
   const cols = [];
   pr.forEach((p, i) => { cols.push({ p }); if (p.suma && pr[i + 1]?.suma !== p.suma) cols.push({ suma: EV.unidadesDeNota(pr.filter(x => x.suma === p.suma))[0] }); });
   const colsP = cols.map(c => c.p
-    ? `<th class="prueba" data-href="calificar/${encodeURIComponent(c.p.id)}" title="${h(EV.TIPOS[c.p.tipo] || '')}${c.p.criterios?.length ? ' · Crit. ' + h(c.p.criterios.join(', ')) : ''}"><span class="tp tp-${c.p.tipo}"></span>${h(c.p.nombre)}${EV.maxDe(c.p) !== 10 ? ` /${fmt(EV.maxDe(c.p))}` : ''}</th>`
+    ? `<th class="prueba" data-href="calificar/${encodeURIComponent(c.p.id)}" title="${h(EV.TIPOS[c.p.tipo] || '')}${COMP.textoEvalua(c.p) ? ' · ' + h(COMP.textoEvalua(c.p)) : ''}"><span class="tp tp-${c.p.tipo}"></span>${h(c.p.nombre)}${EV.maxDe(c.p) !== 10 ? ` /${fmt(EV.maxDe(c.p))}` : ''}</th>`
     : `<th class="prueba suma" title="Suma de ${h(c.suma.partes.map(x => x.nombre).join(' + '))}, sobre 10">Σ ${h(c.suma.partes.map(x => x.nombre).join('+'))}</th>`).join('');
   const filas = al.map(a => {
     const { nota, medias } = EV.notaEval(cl.id, evSel, a.id, pr);
@@ -557,7 +557,7 @@ function vCalificar(id) {
       <input class="nota-in" type="text" inputmode="decimal" data-p="${p.id}" data-al="${a.id}" value="${c.np ? 'NP' : fmt(c.nota)}" placeholder="—"></li>`;
   }).join('');
   return cabecera(h(p.nombre), `<button class="btn mini sec" data-act="editarPrueba" data-id="${p.id}">✏️ Editar</button>`, `#clase/${encodeURIComponent(p.clase)}`) + `
-    <div class="card"><p class="small"><b>${h(cl.nombre)}</b> · ${p.ev}.ª evaluación · ${h(EV.TIPOS[p.tipo])}${p.fecha ? ' · ' + fechaCorta(p.fecha) : ''}${p.criterios?.length ? ' · Criterios ' + h(p.criterios.join(', ')) : ''}</p>
+    <div class="card"><p class="small"><b>${h(cl.nombre)}</b> · ${p.ev}.ª evaluación · ${h(EV.TIPOS[p.tipo])}${p.fecha ? ' · ' + fechaCorta(p.fecha) : ''}${COMP.textoEvalua(p) ? ' · <b>Evalúa:</b> ' + h(COMP.textoEvalua(p)) : ''}</p>
       ${rub ? `<p class="muted small">Rúbrica <b>${h(R.nombre)}</b>: toca un nivel (1-${R.niveles}) en cada criterio. Pasa el ratón por encima para ver el descriptor. La nota sale sola cuando están todos: puntos ÷ máximo × 10${R.criterios.some(c => (Number(c.peso) || 1) !== 1) ? ' (con pesos)' : ''}. <b>NP</b> = no entregado (0).</p>
         <details class="small"><summary>Ver descriptores</summary><table class="tabla"><thead><tr><th>Criterio</th>${[...niv].reverse().map(v => `<th>${v}</th>`).join('')}</tr></thead><tbody>${R.criterios.map(k => `<tr><td><b>${h(k.k)}</b>${(Number(k.peso) || 1) !== 1 ? ` ×${k.peso}` : ''}</td>${[...niv].reverse().map(v => `<td class="izq">${h(k.d?.[v - 1] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`
         : `<p class="muted small">Nota <b>sobre ${fmt(EV.maxDe(p))}</b>${p.suma ? ` · se suma con ${h(M.all('pruebas', x => x.suma === p.suma && x.id !== p.id).map(x => x.nombre).join(' + '))} para la nota sobre 10` : ''}. Escribe la nota y pulsa Intro para pasar al siguiente. Admite coma decimal. «NP» = no presentado (cuenta 0). Vacío = sin nota.</p>`}
