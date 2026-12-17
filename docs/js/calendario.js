@@ -17,6 +17,8 @@ export const NO_LECTIVOS = [
 const TRIM = [{ n: 1, fin: '2026-12-22' }, { n: 2, fin: '2027-03-19' }, { n: 3, fin: '2027-06-18' }];
 const FIN_2BACH = '2027-05-21';
 const EXAMEN_CADA = { GEH: 1, HMC: 2, HART: 2 };
+// Unidades de cierre con fecha propia: repaso y desconexión al final del curso
+const FINALES = { HART: { 20: { sesiones: 3, desde: '2027-05-17', titulo: 'Las mujeres en la Historia del Arte' }, 21: { resto: true } } };
 
 export function instalar(ctx) {
   X = ctx;
@@ -67,9 +69,13 @@ export function planClase(cl, hoy) {
   // una unidad anterior a la que está en curso y ya trabajada en el diario cuenta como dada
   const iAct = av.actual != null ? idx.get(av.actual) : null;
   for (const u of uds) if (iAct != null && idx.get(u.n) < iAct && usadas[u.n]) hechas.add(u.n);
-  const pend = uds.filter(u => !hechas.has(u.n)).sort((a, b) => (a.n === av.actual ? -1 : b.n === av.actual ? 1 : a.n - b.n));
+  const todas = uds.filter(u => !hechas.has(u.n)).map(u => ({ ...u, ...(FINALES[cod]?.[u.n] || {}) }))
+    .sort((a, b) => (a.n === av.actual ? -1 : b.n === av.actual ? 1 : a.n - b.n));
+  const finales = todas.filter(u => u.desde || u.resto), pend = todas.filter(u => !u.desde && !u.resto);
+  const limite = finales.reduce((m, u) => u.desde && u.desde < m ? u.desde : m, '9');
   const cada = EXAMEN_CADA[cod] || 2;
-  let libres = fut.filter(h => !h.tipo), p = 0, desdeEx = 0, fijoUsado = false;
+  const libresTodas = fut.filter(h => !h.tipo);
+  let libres = libresTodas.filter(h => h.fecha < limite), p = 0, desdeEx = 0, fijoUsado = false;
   const proy = {};   // n → {ini, fin, sesiones}
   for (const u of pend) {
     const faltan = Math.max(1, est(u) - (u.n === av.actual ? (usadas[u.n] || 0) : 0));
@@ -88,9 +94,19 @@ export function planClase(cl, hoy) {
     }
   }
   for (; p < libres.length; p++) Object.assign(libres[p], { tipo: 'libre', prev: true });
+  // unidades de cierre con fecha propia (p. ej., Arte: mujeres tras el 17 de mayo y el resto, repaso PAU)
+  let desdeF = limite;
+  for (const u of finales) {
+    const huecosU = libresTodas.filter(h => !h.tipo && h.fecha >= (u.desde || desdeF));
+    const toma = u.resto ? huecosU : huecosU.slice(0, est(u));
+    for (const h of toma) { Object.assign(h, { tipo: 'ud', ud: u.n, txt: `UD ${u.n}. ${u.titulo || ''}`, prev: true }); (proy[u.n] ||= { ini: h.fecha, sesiones: 0 }).fin = h.fecha; proy[u.n].sesiones++; }
+    if (!toma.length) (proy[u.n] ||= { sesiones: 0 }).noCabe = true; else desdeF = sumar(proy[u.n].fin, 0);
+  }
+  for (const h of libresTodas) if (!h.tipo) Object.assign(h, { tipo: 'libre', prev: true });
+  libres = libresTodas;
   // 3) desfases por unidad y por trimestre
   const avisos = [];
-  for (const u of pend) {
+  for (const u of pend.concat(finales.filter(u => proy[u.n]?.noCabe))) {
     const pr = proy[u.n], t = u.trimestre || 1, finT = TRIM[t - 1]?.fin;
     if (pr?.noCabe) avisos.push({ g: 'ko', t: `UD ${u.n} no cabe antes del final de curso (${X.fechaCorta(fin)}).` });
     else if (pr && finT && pr.fin > finT) {
@@ -108,7 +124,9 @@ export function planClase(cl, hoy) {
     propuestas.push(`Trabajar una unidad como proyecto o SA en casa, con puesta en común en clase.`);
   }
   if (sobran > 3) propuestas.push(`Quedan ${sobran} sesiones libres al final: margen para repaso, SA, salida o recuperaciones.`);
-  return { huecos, uds, idx, proy, avisos, propuestas, sobran, fin, hechas, actual: av.actual, est, usadas };
+  const estV = u => { const f = FINALES[cod]?.[u.n]; return f?.resto ? (proy[u.n]?.sesiones || 0) : est({ ...u, ...(f || {}) }); };
+  const udsV = uds.map(u => ({ ...u, ...(FINALES[cod]?.[u.n]?.titulo ? { titulo: FINALES[cod][u.n].titulo } : {}) }));
+  return { huecos, uds: udsV, idx, proy, avisos, propuestas, sobran, fin, hechas, actual: av.actual, est: estV, usadas };
 }
 
 // ---------------- vista ----------------
