@@ -340,3 +340,10 @@ i.q.nl { background: #d4d4d4; width: 4px; }
 i.q.nota { background: #9aa5b5; }
 .cal-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
 .cal-det .tabla td { padding: 4px 6px; }
+
+/* ---------- Stilus ---------- */
+.sti-dia { margin: 14px 0 6px; font-size: .95rem; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.sti-ses { padding: 6px 8px; margin: 4px 0; border-left: 4px solid var(--warn); background: #fffaf2; border-radius: 4px; }
+.sti-ses.hecho { border-left-color: var(--ok); background: #f3faf5; opacity: .8; }
+.sti-ses ul { margin: 4px 0 0; padding-left: 18px; } .sti-ses li { margin: 2px 0; list-style: none; }
+.sti-ses .check { float: right; margin: 0; }

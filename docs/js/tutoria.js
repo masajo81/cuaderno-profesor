@@ -282,6 +282,7 @@ function vTutAlumno(id) {
     <p class="small" style="margin-top:8px">${r.F} faltas${r.pct != null ? ` (${r.pct} % asistencia)` : ''} · nota media en mis materias ${r.nota != null ? `<b>${X.fmt(r.nota)}</b>` : '—'} · ${r.am} incidencias · ${r.cts.length} contactos con la familia
     ${r.alertas.length ? '<br>' + r.alertas.map(t => `<span class="chip alerta">${X.h(t)}</span>`).join(' ') : ''}</p></div>
   ${fichaNotasAlumno(a)}
+  ${X.fichaStilus ? X.fichaStilus(a) : ''}
   <div class="rejilla">
     <div class="card"><div class="fila"><h2>🧾 Datos personales</h2><button class="icono no" data-act="datosTut" data-al="${id}" title="Editar">✏️</button></div>
       <div class="datos-tut">${dato('nacimiento', 'Fecha de nacimiento')}${dato('telAlumno', 'Teléfono del alumno/a')}${dato('emailAlumno', 'Correo del alumno/a')}${dato('direccion', 'Dirección')}${dato('optativas', 'Optativas / itinerario')}${dato('repite', 'Repetición / historial')}${dato('salud', '⚕️ Salud relevante')}${dato('neae', 'NEAE / medidas')}${dato('otros', 'Otros')}</div>

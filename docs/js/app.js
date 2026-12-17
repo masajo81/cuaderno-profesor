@@ -8,8 +8,9 @@ import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
+import * as STI from './stilus.js';
 
-const VERSION = '0.7.6 · Fase 5';
+const VERSION = '0.8.0 · Fase 6';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -349,7 +350,7 @@ function vHoy() {
   const nav = `<div class="dia-nav"><button class="icono" data-act="dia" data-d="-1" title="Día anterior">◀</button>
     ${esHoy ? '' : '<button class="btn mini sec" data-act="dia" data-d="0">Hoy</button>'}
     <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
-  let html = cabecera(fechaLarga(d), nav) + avisos();
+  let html = cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a>`) + avisos();
   if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;
 
   let siguienteMarcada = false;
@@ -1278,7 +1279,9 @@ function aplicarHorario(cfg) {
 
 // ---------- Fase 5: tutoría (módulo aparte) ----------
 {
-  const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
+  const S = STI.instalar({ h, cabecera, fechaCorta, toast, pintar, elegirArchivo, alumnosDe, nombreAl, gruposCurso, curso });
+  Object.assign(VISTAS, S.VISTAS); Object.assign(SECCION, S.SECCION); Object.assign(ACCIONES, S.ACCIONES);
+  const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fichaStilus: S.fichaAlumno, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
   const K = CAL.instalar({ h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
   Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
