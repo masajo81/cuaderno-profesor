@@ -11,7 +11,7 @@ import * as CAL from './calendario.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.9.0 · Fase 4+';
+const VERSION = '0.9.1 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -272,7 +272,9 @@ const franjaInfo = n => curso()?.franjas?.find(f => String(f.n) === String(n));
 const ESTADOS = { F: { txt: 'Falta', cls: 'f' }, R: { txt: 'Retraso', cls: 'r' }, J: { txt: 'Justificada', cls: 'j' } };
 const MARCAS = { '+': { txt: 'Positivo', ico: '👍' }, '-': { txt: 'Negativo', ico: '👎' }, T: { txt: 'Sin tarea', ico: '📕' }, M: { txt: 'Sin material', ico: '🎒' } };
 const nombreAl = a => `${a.apellidos ? a.apellidos + ', ' : ''}${a.nombre}`;
-const alumnosClase = cl => cl.grupos.flatMap(g => alumnosDe(g).map(a => ({ ...a, g: M.get('grupos', g)?.nombre })))
+// noCursa: clases que el alumno NO cursa (p. ej. de tu tutoria pero sin tu materia): solo salen en el grupo y en tutoria.
+const cursa = (a, cl) => !(a.noCursa || []).includes(cl.id);
+const alumnosClase = cl => cl.grupos.flatMap(g => alumnosDe(g).filter(a => cursa(a, cl)).map(a => ({ ...a, g: M.get('grupos', g)?.nombre })))
   .sort((a, b) => (a.apellidos + a.nombre).localeCompare(b.apellidos + b.nombre, 'es'));
 // Color de cada grupo en clases con varios (Arte: 2.º D azul, 2.º E verde)
 const PALETA_GRUPO = ['#2f7fd8', '#2a9d5c', '#d9822b', '#8e5bc8', '#c94b6d'];
@@ -285,7 +287,7 @@ const letraGrupo = gid => (M.get('grupos', gid)?.nombre || '').trim().split(/\s+
 const gTag = (a, si) => si ? `<span class="g-chip" style="--gc:${colorGrupo(a.grupo)}" title="${h(M.get('grupos', a.grupo)?.nombre)}">${h(letraGrupo(a.grupo))}</span>` : '';
 const verColores = cl => cl.grupos.length > 1 && !grupoSel[cl.id];
 const buscarSesion =(clase, fecha, franja) => M.all('sesiones', s => s.clase === clase && s.fecha === fecha && String(s.franja ?? '') === String(franja ?? ''))[0];
-const clasesDeAlumno = a => clasesCurso().filter(c => c.grupos.includes(a.grupo));
+const clasesDeAlumno = a => clasesCurso().filter(c => c.grupos.includes(a.grupo) && cursa(a, c));
 function statsAlumno(alId, claseId) {
   const st = { F: 0, R: 0, J: 0, '+': 0, '-': 0, T: 0, M: 0, sesiones: 0 };
   for (const s of M.all('sesiones', s => s.clase === claseId)) {
@@ -1058,11 +1060,12 @@ const ACCIONES = {
       <label class="campo">Apellidos</label><input type="text" name="apellidos" value="${h(a?.apellidos)}" required autocomplete="off">
       <label class="campo">Nombre</label><input type="text" name="nombre" value="${h(a?.nombre)}" required autocomplete="off">
       <label class="campo"><input type="checkbox" name="neae" ${a?.neae ? 'checked' : ''}> Necesidades específicas de apoyo educativo (NEAE)</label>
+      ${(() => { const cls = clasesCurso().filter(c => c.grupos.includes(grupo)); return cls.length ? `<label class="campo">Materias que le doy</label>${cls.map(c => `<label class="check"><input type="checkbox" name="cursa_${h(c.id)}" ${!a || cursa(a, c) ? 'checked' : ''}> ${h(M.get('materias', c.materia)?.nombre || c.nombre)}</label>`).join(' ')}<p class="muted small">Desmarca si es de tu grupo (p. ej. tutoria) pero no cursa tu materia: no saldra en esa clase.</p>` : ''; })()}
       <label class="campo">Observaciones de aula</label><textarea name="obs" placeholder="Medidas de atención a la diversidad, ubicación en el aula…">${h(a?.obs)}</textarea>
       ${botonesModal('Guardar', a ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
     if (!r) return;
     if (r._accion === 'borrar') { if (confirm(`¿Borrar a ${a.nombre} ${a.apellidos}?`)) M.borrar('alumnos', a.id); return router(); }
-    M.put('alumnos', { ...(a || {}), grupo, apellidos: r.apellidos.trim(), nombre: r.nombre.trim(), neae: r.neae, obs: r.obs.trim(), ficticio: false });
+    M.put('alumnos', { ...(a || {}), grupo, apellidos: r.apellidos.trim(), nombre: r.nombre.trim(), neae: r.neae, obs: r.obs.trim(), noCursa: clasesCurso().filter(c => c.grupos.includes(grupo) && !r['cursa_' + c.id]).map(c => c.id), ficticio: false });
     router();
   },
 
