@@ -23,7 +23,7 @@ export function instalar(ctx) {
     if (t.id === 'sti-tipo') { IMP.tipo = t.value; IMP.mapa = autoMapa(IMP.cab, IMP.tipo); recalcular(); X.pintar(); }
     if (t.matches?.('.sti-al')) { IMP.manual[t.dataset.n] = t.value; recalcular(); X.pintar(); }
   });
-  return { VISTAS: { stilus: vStilus }, SECCION: { stilus: 'hoy' }, ACCIONES, fichaAlumno, faltasDe };
+  return { VISTAS: { stilus: vStilus }, SECCION: { stilus: 'hoy' }, ACCIONES, fichaAlumno, faltasDe, resumenStilus: resumenDe };
 }
 
 // ---------------- lectura de archivos ----------------

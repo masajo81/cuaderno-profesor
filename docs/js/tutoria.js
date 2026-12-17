@@ -63,13 +63,29 @@ function resumenAl(a) {
   const nota = notas.length ? notas.reduce((s, n) => s + n, 0) / notas.length : null;
   const ultEv = [4, 3, 2, 1].map(e => evalDe(a.id, e)).find(x => x && x.suspensas != null);
   const pct = ses ? Math.round(100 * (ses - F) / ses) : null;
+  // Stilus (informe de faltas por materia): % de horas perdidas en TODAS las materias → asistencia = 100 − %.
+  const rs = X.resumenStilus?.(a.id), stPct = rs?.total?.pct != null ? Math.round(100 - rs.total.pct) : null;
+  const stilus = stPct != null ? { pct: stPct, desde: rs.desde, hasta: rs.hasta, I: rs.total.I ?? 0, J: rs.total.J ?? 0 } : null;
   const am = nAmon(a.id), cts = contactosDe(a.id);
   const alertas = [];
   if (am >= UMBRAL_AMON) alertas.push(`${am} incidencias`);
-  if (pct != null && pct < 85) alertas.push(`asistencia ${pct} %`);
+  // Alerta de asistencia: manda Stilus; la de mis clases solo con 5 o más listas (con pocas listas el % engaña).
+  if (stilus && stilus.pct < 85) alertas.push(`asistencia ${stilus.pct} % (Stilus)`);
+  else if (!stilus && pct != null && ses >= 5 && pct < 85) alertas.push(`asistencia ${pct} % en mis clases`);
   if (ultEv && ultEv.suspensas >= 3) alertas.push(`${ultEv.suspensas} suspensas`);
   if (cts[0]?.resultado === 'no-contesta') alertas.push('familia sin contactar');
-  return { F, pct, nota, am, cts, ultEv, alertas };
+  return { F, ses, pct, stilus, nota, am, cts, ultEv, alertas };
+}
+// Celda «% asist.»: Stilus (todas las materias) si se ha importado; si no, mis clases con la base del cálculo.
+function celdaAsis(r) {
+  if (r.stilus) return `<td class="${r.stilus.pct < 85 ? 'n-f' : ''}" title="Stilus, todas las materias, del ${X.fechaCorta(r.stilus.desde)} al ${X.fechaCorta(r.stilus.hasta)}: ${r.stilus.I} injustificadas y ${r.stilus.J} justificadas${r.pct != null ? ` · En mis clases: ${r.pct} % (${r.F} F en ${r.ses} listas)` : ''}">${r.stilus.pct} %<br><small class="muted">Stilus</small></td>`;
+  if (r.pct == null) return '<td title="Sin listas pasadas en mis clases">—</td>';
+  const poco = r.ses < 5;
+  return `<td class="${!poco && r.pct < 85 ? 'n-f' : ''}" title="Mis clases: ${r.F} ${r.F === 1 ? "falta" : "faltas"} en ${r.ses} ${r.ses === 1 ? "sesión" : "sesiones"} con lista${poco ? ' (pocas listas: el % aún no es fiable)' : ''}">${r.pct} %<br><small class="muted">${r.F}/${r.ses} listas</small></td>`;
+}
+function textoAsis(r) {
+  const mias = r.ses ? `En mis clases: ${r.F} ${r.F === 1 ? "falta" : "faltas"} en ${r.ses} ${r.ses === 1 ? "sesión" : "sesiones"} con lista (${r.pct} % asistencia${r.ses < 5 ? ', aún pocas listas' : ''})` : 'En mis clases: sin listas pasadas';
+  return mias + (r.stilus ? ` · Stilus, todas las materias (${X.fechaCorta(r.stilus.desde)}–${X.fechaCorta(r.stilus.hasta)}): <b>${r.stilus.pct} %</b> asistencia, ${r.stilus.I} injustificadas y ${r.stilus.J} justificadas` : '');
 }
 
 // ---------------- vista principal ----------------
@@ -104,12 +120,12 @@ function tResumen(g, al) {
     <button class="btn mini no" data-act="nuevoContacto">+ Contacto familia</button><button class="btn mini sec no" data-act="nuevaConv">+ Incidencia</button><button class="btn mini sec no" data-act="nuevaObs">+ Observación</button></div>
     ${al.length ? `<table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th title="Faltas en mis clases">Faltas</th><th>% asist.</th><th title="Media de mis materias">Mi nota</th><th title="Media de todas las materias (última acta, sin Religión)">Media</th><th title="Suspensas en la última evaluación registrada">Susp.</th><th title="Amonestaciones y partes">⚖️</th><th title="Contactos con la familia">👪</th><th>Último contacto</th></tr></thead><tbody>
     ${R.map(({ a, r }) => `<tr class="enlace" data-href="tutalumno/${encodeURIComponent(a.id)}"><td class="izq">${X.h(X.nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}</td>
-      <td class="${r.F ? 'n-f' : ''}">${r.F || ''}</td><td class="${r.pct != null && r.pct < 85 ? 'n-f' : ''}">${r.pct == null ? '—' : r.pct + ' %'}</td>
+      <td class="${r.F ? 'n-f' : ''}">${r.F || ''}</td>${celdaAsis(r)}
       <td class="${X.clsNota(r.nota)}">${X.fmt(r.nota)}</td><td class="${X.clsNota(r.ultEv?.media)}"><b>${X.fmt(r.ultEv?.media)}</b></td><td class="${r.ultEv?.suspensas >= 3 ? 'n-f' : ''}">${r.ultEv ? r.ultEv.suspensas : ''}</td>
       <td class="${r.am >= UMBRAL_AMON ? 'n-f' : ''}">${r.am || ''}</td><td>${r.cts.length || ''}</td>
       <td class="small">${r.cts[0] ? `${X.fechaCorta(r.cts[0].fecha)} · ${CONTACTO[r.cts[0].tipo].split(' ')[0]}` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table>` : '<div class="vacio">El grupo no tiene alumnado.</div>'}
-    <p class="muted small">En rojo: asistencia bajo el 85 %, ${UMBRAL_AMON} o más incidencias, o 3 o más suspensas. Toca un nombre para abrir su ficha de tutoría.</p></div>`;
+    <p class="muted small">En rojo: asistencia bajo el 85 % (dato de Stilus si lo has importado; si no, el de tus clases con 5 listas o más), ${UMBRAL_AMON} o más incidencias, o 3 o más suspensas. Toca un nombre para abrir su ficha de tutoría.</p></div>`;
 }
 
 function filaContacto(c, conNombre) {
@@ -279,7 +295,7 @@ function vTutAlumno(id) {
     <button class="btn mini no" data-act="nuevoContacto" data-al="${id}">+ Contacto familia</button>
     <button class="btn mini sec no" data-act="nuevaConv" data-al="${id}">+ Amonestación / incidencia</button>
     <button class="btn mini sec no" data-act="nuevaObs" data-al="${id}">+ Observación</button></div>
-    <p class="small" style="margin-top:8px">${r.F} faltas${r.pct != null ? ` (${r.pct} % asistencia)` : ''} · nota media en mis materias ${r.nota != null ? `<b>${X.fmt(r.nota)}</b>` : '—'} · ${r.am} incidencias · ${r.cts.length} contactos con la familia
+    <p class="small" style="margin-top:8px">${textoAsis(r)} · nota media en mis materias ${r.nota != null ? `<b>${X.fmt(r.nota)}</b>` : '—'} · ${r.am} incidencias · ${r.cts.length} contactos con la familia
     ${r.alertas.length ? '<br>' + r.alertas.map(t => `<span class="chip alerta">${X.h(t)}</span>`).join(' ') : ''}</p></div>
   ${fichaNotasAlumno(a)}
   ${X.fichaStilus ? X.fichaStilus(a) : ''}
