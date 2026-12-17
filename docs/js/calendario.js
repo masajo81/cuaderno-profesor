@@ -17,8 +17,8 @@ export const NO_LECTIVOS = [
 const TRIM = [{ n: 1, fin: '2026-12-22' }, { n: 2, fin: '2027-03-19' }, { n: 3, fin: '2027-06-18' }];
 const FIN_2BACH = '2027-05-21';
 const EXAMEN_CADA = { GEH: 1, HMC: 2, HART: 2 };
-// Unidades de cierre con fecha propia: repaso y desconexión al final del curso
-const FINALES = { HART: { 20: { sesiones: 3, desde: '2027-05-17', titulo: 'Las mujeres en la Historia del Arte' }, 21: { resto: true } } };
+// Ajustes del profesor a la programación (sesiones) y unidades de cierre con fecha propia: repaso y desconexión
+const FINALES = { HART: { 11: { sesiones: 7 }, 20: { sesiones: 2, desde: '2027-05-17', titulo: 'Las mujeres en la Historia del Arte' }, 21: { resto: true } } };
 
 export function instalar(ctx) {
   X = ctx;

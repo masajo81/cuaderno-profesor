@@ -9,7 +9,7 @@ import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
 
-const VERSION = '0.7.4 · Fase 5';
+const VERSION = '0.7.5 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
