@@ -9,7 +9,7 @@ import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
 
-const VERSION = '0.7.3 · Fase 5';
+const VERSION = '0.7.4 · Fase 5';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -838,7 +838,7 @@ function vHorario() {
       if (!e) return '<td class="vacia"></td>';
       if (e.tipo === 'otra') return `<td class="ot">${h(e.nombre)}</td>`;
       const cl = M.get('clases', e.clase);
-      return `<td class="cl" style="--c:${colorClase(cl)}">${h(cl?.corto || cl?.nombre)}<span class="aula">${h(e.aula)}</span></td>`;
+      return `<td class="cl" style="--c:${colorClase(cl)}">${h(cl?.corto || cl?.nombre)}<span class="aula-h">${h(e.aula)}</span></td>`;
     }).join('')}</tr>`;
   }
   const leyenda = M.all('materias', m => m.curso === cursoId).map(m => `<span class="chip" style="background:${m.color};color:#fff">${h(m.nombre)}</span>`).join(' ');

@@ -187,7 +187,7 @@ tr.apagada td { opacity: .4; }
 .semana td.vacia { background: transparent; border: 1px dashed #dfe4ec; }
 .semana td.cl { color: #fff; background: var(--c); font-weight: 800; }
 .semana td.ot { background: #eef1f5; color: var(--muted); font-weight: 400; }
-.semana td .aula { display: block; font-weight: 400; opacity: .85; font-size: .75rem; }
+.semana td .aula-h { display: block; font-weight: 400; opacity: .85; font-size: .75rem; }
 .semana td.h { width: 62px; font-size: .75rem; color: var(--muted); text-align: right; background: transparent; }
 @media (max-width: 760px) { .semana td { font-size: .68rem; padding: 4px; height: 54px; } .semana .h { width: 40px; } }
 
