@@ -115,3 +115,54 @@ export function resumenNotas(notas = {}) {
   const cm = v.filter(([m]) => !SIN_MEDIA.has(m)).map(([, n]) => n);
   return { suspensas: susp.length, materias: susp, media: cm.length ? cm.reduce((a, b) => a + b, 0) / cm.length : null };
 }
+
+// ======================================================================
+// Informe «Faltas de grupo por materia» de Stilus (PDF).
+// Por alumno: nombre (1.ª línea) y apellidos (líneas siguientes); por materia, «I-J-R»
+// (injustificadas-justificadas-retrasos) y debajo el % de faltas. Las materias que no caben
+// salen en páginas aparte (p. ej. FR21) con el nombre desplazado a la derecha.
+// ======================================================================
+export async function leerInformeFaltas(file) {
+  const pags = await paginas(await file.arrayBuffer());
+  if (!pags.some(p => p.some(i => /Informe de faltas/i.test(i.s)))) throw new Error('No parece el informe «Faltas de grupo por materia» de Stilus.');
+  let grupo = '', desde = null, hasta = null;
+  const al = new Map(), materias = new Set();
+  const fecha = s => { const r = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); return r ? `${r[3].length === 2 ? '20' + r[3] : r[3]}-${r[2].padStart(2, '0')}-${r[1].padStart(2, '0')}` : null; };
+  for (const it of pags) {
+    const per = it.find(i => /\d{1,2}\/\d{1,2}\/\d{2,4}\s+a\s+\d{1,2}\/\d{1,2}\/\d{2,4}/.test(i.s));
+    if (per) { const [a, b] = per.s.split(/\s+a\s+/); desde = fecha(a); hasta = fecha(b); }
+    const gr = it.find(i => /^[^:]{1,12}:/.test(i.s) && i.x < 60 && !/Informe/i.test(i.s));
+    if (gr && !grupo) grupo = gr.s.split(':')[0].trim();
+    // fila de cabecera: la altura con más siglas de materia
+    // (las siglas están por encima de todas las cifras «I-J-R»; así un nombre en mayúsculas no se confunde con una materia)
+    const maxV = Math.max(...it.filter(i => /^\d+-\d+-\d+$/.test(i.s)).map(i => i.y));
+    const sig = it.filter(i => /^[A-Z]{2,5}\d{0,2}$/.test(i.s) && i.y > maxV + 5 && i.y < 520);
+    const porY = {}; for (const i of sig) (porY[i.y.toFixed(0)] ||= []).push(i);
+    const cabY = Object.entries(porY).sort((a, b) => Number(a[0]) - Number(b[0]))[0];
+    if (!cabY) continue;
+    const cols = cabY[1].map(i => ({ code: i.s, x: i.x })), yCab = Number(cabY[0]);
+    cols.forEach(c => c.code !== 'TOTAL' && materias.add(c.code));
+    const vals = it.filter(i => /^\d+-\d+-\d+$/.test(i.s) && i.y < yCab);
+    const filasY = [...new Set(vals.map(v => v.y.toFixed(1)))].map(Number).sort((a, b) => b - a);
+    const textos = it.filter(i => i.y < yCab && i.y > 40 && /\p{L}/u.test(i.s) && i.x < cols.reduce((m, c) => Math.min(m, c.x), 999) - 15);
+    for (const y of filasY) {
+      const lin = textos.filter(t => t.y <= y + 1 && t.y > y - 38).sort((a, b) => b.y - a.y);
+      if (!lin.length) continue;
+      const nombre = lin.filter(t => Math.abs(t.y - y) < 1).map(t => t.s).join(' ');
+      const apellidos = lin.filter(t => Math.abs(t.y - y) >= 1).map(t => t.s).join(' ');
+      const clave = `${apellidos}, ${nombre}`;
+      const reg = al.get(clave) || { nombre: clave, materias: {}, total: null };
+      for (const v of vals.filter(v => Math.abs(v.y - y) < 1)) {
+        const c = cols.reduce((m, c) => Math.abs(c.x - v.x) < Math.abs(m.x - v.x) ? c : m, cols[0]);
+        if (Math.abs(c.x - v.x) > 25) continue;
+        const [I, J, R] = v.s.split('-').map(Number);
+        const pct = it.find(p => /^\d+%$/.test(p.s) && Math.abs(p.y - (y - 20)) < 3 && Math.abs(p.x - v.x) < 15);
+        const d = { I, J, R, pct: pct ? Number(pct.s.replace('%', '')) : null };
+        if (c.code === 'TOTAL') reg.total = d; else reg.materias[c.code] = d;
+      }
+      al.set(clave, reg);
+    }
+  }
+  if (!al.size) throw new Error('No se han encontrado alumnos en el informe.');
+  return { grupo, desde, hasta, materias: [...materias], alumnos: [...al.values()] };
+}

@@ -10,7 +10,7 @@ import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
 import * as STI from './stilus.js';
 
-const VERSION = '0.8.0 · Fase 6';
+const VERSION = '0.8.1 · Fase 6';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');

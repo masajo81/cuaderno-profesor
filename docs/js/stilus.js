@@ -4,6 +4,8 @@
 // ======================================================================
 import * as M from './model.js';
 import * as EV from './evaluacion.js';
+import * as AC from './actas.js';
+import { MATERIAS_BACH } from './actas.js';
 
 let X;
 let IMP = null;                 // importación en revisión
@@ -122,6 +124,7 @@ function convDe(t) {
 
 function recalcular() {
   const { idx } = indiceAlumnos();
+  if (IMP.tipo === 'informe') { IMP.filas = IMP.inf.alumnos.map(r => ({ r, n: r.nombre, id: IMP.manual[r.nombre] ?? idx.get(tokens(r.nombre)) ?? '' })); return; }
   IMP.filas = IMP.datos.map(f => {
     const n = nombreDeFila(f, IMP.mapa);
     const id = IMP.manual[n] ?? idx.get(tokens(n)) ?? '';
@@ -132,8 +135,8 @@ function recalcular() {
 // ---------------- vista ----------------
 function vStilus() {
   const cab = X.cabecera('🔄 Stilus', '', '#hoy');
-  return cab + (IMP ? revision() : parte() + `<div class="card no-imprimir"><h2>📥 Importar un listado de Stilus</h2>
-    <p class="small">Descarga en Stilus un listado en <b>Excel (.xlsx) o CSV</b>: datos de contacto del alumnado, faltas de asistencia o incidencias. La app lo lee aquí mismo; no sale de tu dispositivo.</p>
+  return cab + (IMP ? (IMP.tipo === 'informe' ? revisionInforme() : revision()) : parte() + `<div class="card no-imprimir"><h2>📥 Importar un listado de Stilus</h2>
+    <p class="small">Sube el PDF del informe <b>«Faltas de grupo por materia»</b> (Stilus Ausencias › Tutoría › Informes) o un listado en <b>Excel (.xlsx) o CSV</b>: datos de contacto, faltas o incidencias. La app lo lee aquí mismo; no sale de tu dispositivo.</p>
     <button class="btn" data-act="stiImportar">📥 Elegir archivo</button>
     <p class="muted small">Reconoce las columnas por su nombre y te deja corregirlas antes de importar. Si se vuelve a importar el mismo listado no se duplica nada.</p></div>`);
 }
@@ -153,6 +156,36 @@ function revision() {
     <p class="small"><b>${ok}</b> filas de alumnado reconocido${sinId.length ? ` · <span class="n-f">${sinId.length} nombres sin reconocer</span>` : ''}.</p>
     ${sinId.length ? `<details open><summary class="small">Asignar los nombres no reconocidos</summary><table class="tabla"><tbody>${sinId.map(n => `<tr class="aviso-fila"><td class="izq">${X.h(n)}</td><td>→</td><td class="izq"><select class="sti-al" data-n="${X.h(n)}"><option value="">— no importar —</option>${al.map(a => `<option value="${a.id}">${X.h(X.nombreAl(a))} (${X.h(M.get('grupos', a.grupo)?.nombre || '')})</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></details>` : ''}
     <div class="fila" style="margin-top:8px"><button class="btn" data-act="stiConfirmar">Importar</button><button class="btn sec" data-act="stiCancelar">Cancelar</button></div></div>`;
+}
+
+// ---------------- informe PDF «Faltas de grupo por materia» ----------------
+const nomMat = c => MATERIAS_BACH[c] || c;
+function revisionInforme() {
+  const { inf } = IMP, { al } = indiceAlumnos();
+  const ok = IMP.filas.filter(x => x.id).length, sinId = IMP.filas.filter(x => !x.id);
+  return `<div class="card"><h2>📥 Informe de faltas por materia: revisa antes de importar</h2>
+    <p class="small">Grupo: <b>${X.h(inf.grupo || '¿?')}</b> · Periodo: <b>${inf.desde ? X.fechaCorta(inf.desde) : '¿?'} – ${inf.hasta ? X.fechaCorta(inf.hasta) : '¿?'}</b> · ${inf.alumnos.length} alumnos · ${inf.materias.length} materias (${inf.materias.map(m => `<abbr title="${X.h(nomMat(m))}">${X.h(m)}</abbr>`).join(', ')})</p>
+    <p class="small"><b>${ok}</b> reconocidos${sinId.length ? ` · <span class="n-f">${sinId.length} por asignar</span>` : ''}.</p>
+    ${sinId.length ? `<table class="tabla"><tbody>${sinId.map(x => `<tr class="aviso-fila"><td class="izq">${X.h(x.n)}</td><td>→</td><td class="izq"><select class="sti-al" data-n="${X.h(x.n)}"><option value="">— no importar —</option>${al.map(a => `<option value="${a.id}">${X.h(X.nombreAl(a))} (${X.h(M.get('grupos', a.grupo)?.nombre || '')})</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>` : ''}
+    <div class="fila" style="margin-top:8px"><button class="btn" data-act="stiConfirmar">Importar</button><button class="btn sec" data-act="stiCancelar">Cancelar</button></div>
+    <p class="muted small">Cada importación guarda el resumen de ese periodo; la ficha muestra el más reciente. I = injustificadas, J = justificadas, R = retrasos.</p></div>`;
+}
+function confirmarInforme() {
+  const { inf } = IMP; let n = 0;
+  for (const { r, id } of IMP.filas) {
+    if (!id) continue;
+    M.put('stilus_faltas', { id: `stfr|${id}|${inf.desde}|${inf.hasta}`, alumno: id, tipo: 'resumen', desde: inf.desde, hasta: inf.hasta, total: r.total, materias: r.materias }, { silencioso: true }); n++;
+  }
+  M.tocar(); IMP = null; X.toast(`Informe importado: ${n} alumnos.`, 5000); X.pintar();
+}
+function tarjetaResumen(rs) {
+  const t = rs.total || {}, mats = Object.entries(rs.materias || {}).sort((a, b) => (b[1].I + b[1].J) - (a[1].I + a[1].J));
+  const alerta = p => p != null && p >= 15 ? 'n-f' : '';
+  return `<div class="card" style="overflow-x:auto"><h2>📋 Faltas según Stilus</h2>
+    <p class="small">Del ${X.fechaCorta(rs.desde)} al ${X.fechaCorta(rs.hasta)} · <b>${t.I ?? 0}</b> injustificadas · <b>${t.J ?? 0}</b> justificadas · <b>${t.R ?? 0}</b> retrasos${t.pct != null ? ` · <b class="${alerta(t.pct)}">${t.pct} %</b> de las horas` : ''}</p>
+    <table class="tabla"><thead><tr><th class="izq">Materia</th><th title="Injustificadas">I</th><th title="Justificadas">J</th><th title="Retrasos">R</th><th>% horas</th></tr></thead>
+    <tbody>${mats.map(([m, d]) => `<tr><td class="izq">${X.h(nomMat(m))}</td><td>${d.I}</td><td>${d.J}</td><td>${d.R}</td><td class="${alerta(d.pct)}">${d.pct ?? ''}${d.pct != null ? ' %' : ''}</td></tr>`).join('')}</tbody></table>
+    <p class="muted small">% = (injustificadas + justificadas) × 100 / horas lectivas de la materia en el periodo.</p></div>`;
 }
 
 // ---------------- parte de faltas ----------------
@@ -182,9 +215,11 @@ function parte() {
 }
 
 // ---------------- datos para la ficha de tutoría ----------------
-export function faltasDe(alId) { return M.all('stilus_faltas', f => f.alumno === alId); }
+export function faltasDe(alId) { return M.all('stilus_faltas', f => f.alumno === alId && f.tipo !== 'resumen'); }
+const resumenDe = alId => M.all('stilus_faltas', f => f.alumno === alId && f.tipo === 'resumen').sort((a, b) => (b.hasta || '').localeCompare(a.hasta || ''))[0];
 function fichaAlumno(a) {
-  const fs = faltasDe(a.id); if (!fs.length) return '';
+  const rs = resumenDe(a.id), fs = faltasDe(a.id); if (!fs.length && !rs) return '';
+  if (rs) return tarjetaResumen(rs);
   const n = k => fs.filter(f => f.estado === k).length;
   const porMat = {}; for (const f of fs) if (f.estado !== 'R') porMat[f.materia || '—'] = (porMat[f.materia || '—'] || 0) + 1;
   const ult = fs.map(f => f.fecha).sort().at(-1);
@@ -196,7 +231,11 @@ function fichaAlumno(a) {
 // ---------------- acciones ----------------
 const ACCIONES = {
   async stiImportar() {
-    const f = await X.elegirArchivo('.xlsx,.csv,.txt,.xls'); if (!f) return;
+    const f = await X.elegirArchivo('.xlsx,.csv,.txt,.xls,.pdf'); if (!f) return;
+    if (/\.pdf$/i.test(f.name)) {
+      let inf; try { inf = await AC.leerInformeFaltas(f); } catch (e) { return X.toast(e.message, 6000); }
+      IMP = { tipo: 'informe', archivo: f.name, inf, manual: {} }; recalcular(); location.hash = 'stilus'; return X.pintar();
+    }
     let t; try { t = await leerTabla(f); } catch (e) { return X.toast(e.message, 6000); }
     const h = filaCabecera(t), cab = (t[h] || []).map(c => String(c ?? '').trim());
     const tipo = adivinarTipo(cab);
@@ -205,6 +244,7 @@ const ACCIONES = {
   },
   stiCancelar() { IMP = null; X.pintar(); },
   stiConfirmar() {
+    if (IMP.tipo === 'informe') return confirmarInforme();
     const { tipo, mapa: m } = IMP; let n = 0, fam = 0;
     const v = (f, k) => m[k] != null ? f[m[k]] : '';
     for (const { f, id } of IMP.filas) {
