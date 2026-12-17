@@ -37,10 +37,11 @@ const PLAN = {
   HMC: { uds: [[1, 5], [2, 8], [3, 7], [4, 8], [5, 7]],
     examenes: [[[1, 2], 'Examen T1-2 (Antiguo Régimen y Revoluciones)', { fecha: '2026-10-22' }], [[3, 4], 'Examen T3-4 (Rev. Industrial e Imperialismo)', { fecha: '2026-11-25' }]] },
   HART: {
-    uds: [[1, 2], [2, 2], [3, 6], [4, 4], [5, 4], [6, 6], [7, 5]],
+    // Antes de los exámenes de diciembre también se dieron el arte hispanomusulmán (UD 8) y el Quattrocento (parte de la UD 9)
+    uds: [[1, 2], [2, 2], [3, 6], [4, 4], [5, 4], [6, 6], [7, 5], [8, 4], [9, 3]],
     examenes: [[[1, 2, 3], 'Examen T1-3 (Introducción, Prehistoria, Egipto y Clásico)'],
       [[4, 5], 'Examen T4-5 (Paleocristiano, Bizantino y Prerrománico)', { partes: [['PE · teoría', '2026-11-05'], ['PP · práctica', '2026-11-09']] }],
-      [[6, 7], 'Examen T6-7 (Románico y Gótico)', { partes: [['PE · teoría', '2026-12-17'], ['PP · comentario', '2026-12-21']] }]]
+      [[6, 7, 8, 9], 'Examen T6-7 (Románico y Gótico)', { partes: [['PE · teoría', '2026-12-17'], ['PP · comentario', '2026-12-21']] }]]
   }
 };
 const fechaDe = (f, cl) => !f ? null : typeof f === 'string' ? f : f[cl.id.split(':').pop()] || null;
