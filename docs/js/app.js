@@ -20,7 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 
-const VERSION = '0.24.1 · Movil: enviar y copia en dos pasos';
+const VERSION = '0.24.2 · Movil: otro metodo de descarga';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -592,23 +592,32 @@ const fmt = n => n == null ? '' : String(EV.r2(n)).replace('.', ',');
 const clsNota = n => n == null ? '' : !EV.aprueba(n) ? 'n-f' : n >= EV.escala().SB ? 'n-sb' : '';
 const copiaMovil = async () => { toast('Preparando la copia cifrada…'); return entregarArchivo(await ST.prepararCopia(), { titulo: '🗄️ Copia cifrada', ayuda: 'Guárdala fuera del móvil: <b>Compartir</b> y elige OneDrive (otra carpeta que no sea «datos»), Drive o correo; o <b>Descargar</b>. Solo se abre con tu contraseña.' }); };
 // Entrega un archivo ya preparado: «Compartir» (OneDrive) o «Descargar», cada uno con su propio toque.
+// Dos formas de descargar (blob y data:) porque algunos Android no guardan las descargas «blob:».
+const navegador = () => { const u = navigator.userAgent; return /EdgA\//.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox\//.test(u) ? 'Firefox' : /OPR\//.test(u) ? 'Opera' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'otro'; };
 async function entregarArchivo(file, { titulo, ayuda }) {
-  const url = URL.createObjectURL(file), share = ST.puedeCompartir(file); let hecho = '';
+  const bin = new File([file], file.name, { type: 'application/octet-stream' });
+  const url = URL.createObjectURL(bin), share = ST.puedeCompartir(file);
+  const dataUrl = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(bin); });
+  const standalone = matchMedia('(display-mode: standalone)').matches;
+  let hecho = '';
   await modal(`<h2>${titulo}</h2><p class="small">${ayuda}</p>
     <div style="display:flex;flex-direction:column;gap:10px;margin:12px 0">
       ${share ? '<button type="button" class="btn" id="ent-comp">📤 Compartir · elige OneDrive</button>' : ''}
-      <a class="btn sec" id="ent-desc" href="${url}" download="${h(file.name)}" style="text-align:center;text-decoration:none">⬇ Descargar el archivo</a>
+      <a class="btn ${share ? 'sec' : ''} ent-d" href="${url}" download="${h(file.name)}" style="text-align:center;text-decoration:none">⬇ Descargar</a>
+      <a class="btn sec ent-d" href="${dataUrl}" download="${h(file.name)}" style="text-align:center;text-decoration:none">⬇ Descargar (otro método)</a>
     </div>
     <p class="small" id="ent-est"></p>
+    <p class="muted small">Si no aparece en «Descargas», mira en el navegador › ⋮ › Descargas. ${share || navegador() === 'Chrome' ? '' : `<b>${navegador()}</b> no permite compartir archivos. En Android, abre la app con <b>Chrome</b>: allí sí aparece «Compartir» (la primera vez, «Traer de OneDrive»).`}</p>
+    <p class="muted small">Diagnóstico: ${navegador()} · compartir archivos: ${share ? 'sí' : 'no'} · ${standalone ? 'app instalada' : 'pestaña'} · ${Math.round(file.size / 1024)} KB</p>
     <div class="acciones"><button class="btn sec" value="cancel">Cerrar</button></div>`, { libre: true, onOpen: f => {
     const est = t => { f.querySelector('#ent-est').textContent = t; };
     f.querySelector('#ent-comp')?.addEventListener('click', async () => {
       try { await navigator.share({ files: [file], title: file.name }); hecho = 'compartido'; est('✅ Compartido. Comprueba en OneDrive que está en la carpeta «datos» y cierra.'); }
       catch (e) { est(e.name === 'AbortError' ? 'Cancelado.' : 'No se pudo compartir. Usa «Descargar».'); }
     });
-    f.querySelector('#ent-desc').addEventListener('click', () => { if (!hecho) hecho = 'descargado'; est('⬇ Descargado en «Descargas». Ábrelo desde la app OneDrive con «Subir».'); });
+    f.querySelectorAll('.ent-d').forEach(a => a.addEventListener('click', () => { if (!hecho) hecho = 'descargado'; est('⬇ Descargando «' + file.name + '». Si no aparece, prueba el otro método.'); }));
   } });
-  setTimeout(() => URL.revokeObjectURL(url), 120000);
+  setTimeout(() => URL.revokeObjectURL(url), 300000);
   return hecho;
 }
 // Calificación con la decisión del profesor: entre el aprobado de la escala (4,6) y 5 puede suspender
