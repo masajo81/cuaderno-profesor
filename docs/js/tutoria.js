@@ -13,8 +13,8 @@ let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroConta
 const EVS = { 0: 'Inicial', 1: '1.ª', 2: '2.ª', 3: '3.ª', 4: 'Final' };
 const nomMat = c => AC.MATERIAS_BACH[c] || c;
 
-export const CONTACTO = { entrevista: '🤝 Entrevista', llamada: '📞 Llamada', correo: '✉️ Correo', mensaje: '💬 Mensaje Stilus/Educacyl', video: '🎥 Videollamada' };
-export const RESULTADO = { hecho: 'Realizado', 'no-contesta': 'No contesta / sin respuesta', pendiente: 'Pendiente de respuesta' };
+export const CONTACTO = { entrevista: '🤝 Entrevista', reunion: '👥 Reunión de familias', llamada: '📞 Llamada', correo: '✉️ Correo', mensaje: '💬 Mensaje Stilus/Educacyl', video: '🎥 Videollamada' };
+export const RESULTADO = { hecho: 'Realizado', 'no-contesta': 'No asiste / no contesta', pendiente: 'Pendiente de respuesta' };
 export const MOTIVO = ['Académico', 'Asistencia', 'Convivencia', 'Salud', 'Emocional', 'Orientación', 'Seguimiento', 'Otro'];
 export const CONV = {
   'amon-oral': { t: 'Amonestación oral', ico: '🗣️', cls: 'leve' },
@@ -125,14 +125,18 @@ function tResumen(g, al) {
       <td class="${r.am >= UMBRAL_AMON ? 'n-f' : ''}">${r.am || ''}</td><td>${r.cts.length || ''}</td>
       <td class="small">${r.cts[0] ? `${X.fechaCorta(r.cts[0].fecha)} · ${CONTACTO[r.cts[0].tipo].split(' ')[0]}` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table>` : '<div class="vacio">El grupo no tiene alumnado.</div>'}
+    ${al.some(a => ficha(a.id).procedencia || ficha(a.id).futuro) ? `<details style="margin-top:10px"><summary><b>🧭 Procedencia y proyecto de futuro</b></summary><table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th class="izq">Centro de procedencia</th><th class="izq">Curso anterior</th><th class="izq">Qué quiere estudiar o hacer</th></tr></thead><tbody>${al.map(a => { const f = ficha(a.id); return `<tr class="enlace" data-href="tutalumno/${encodeURIComponent(a.id)}"><td class="izq">${X.h(X.nombreAl(a))}</td><td class="izq">${X.h(f.procedencia || "")}</td><td class="izq">${X.h(f.cursoAnterior || "")}</td><td class="izq small">${X.br(f.futuro || "")}</td></tr>`; }).join("")}</tbody></table></details>` : "" }
     <p class="muted small">En rojo: asistencia bajo el 85 % (dato de Stilus si lo has importado; si no, el de tus clases con 5 listas o más), ${UMBRAL_AMON} o más incidencias, o 3 o más suspensas. Toca un nombre para abrir su ficha de tutoría.</p></div>`;
 }
 
-function filaContacto(c, conNombre) {
+// Texto del lote: lista de alumnos (vista del grupo) o aviso «para N alumnos» (ficha del alumno)
+const loteTxt = (c, als, conNombre, col) => conNombre ? (als.length > 1 ? `<div class="small">👥 <b>${als.length} alumnos:</b> ${chipsAl(als)}</div>` : '')
+  : (c.lote ? ` <span class="chip" title="Actuación registrada a la vez para varios alumnos">👥 con ${enLote(col, c)}</span>` : '');
+function filaContacto(c, conNombre, als = [c.alumno]) {
   const a = M.get('alumnos', c.alumno);
   return `<li class="contacto ${c.resultado === 'no-contesta' ? 'apagado' : ''}">
     <span class="small fecha-c">${X.fechaCorta(c.fecha)}${c.hora ? '<br>' + X.h(c.hora) : ''}</span>
-    <span class="nom"><b>${X.h(CONTACTO[c.tipo] || c.tipo)}</b>${conNombre ? ` · <span class="enlace" data-href="tutalumno/${encodeURIComponent(c.alumno)}">${X.h(a ? X.nombreAl(a) : '¿?')}</span>` : ''}
+    <span class="nom"><b>${X.h(CONTACTO[c.tipo] || c.tipo)}</b>${conNombre && als.length === 1 ? ` · <span class="enlace" data-href="tutalumno/${encodeURIComponent(c.alumno)}">${X.h(a ? X.nombreAl(a) : '¿?')}</span>` : ''}${loteTxt(c, als, conNombre, 'tut_contactos')}
       ${c.con ? ` · con ${X.h(c.con)}` : ''}${c.inicia === 'familia' ? ' <span class="chip">la pide la familia</span>' : ''}${c.motivo ? ` <span class="chip">${X.h(c.motivo)}</span>` : ''}${c.resultado && c.resultado !== 'hecho' ? ` <span class="chip alerta">${X.h(RESULTADO[c.resultado])}</span>` : ''}
       ${c.resumen ? `<div class="small">${X.br(c.resumen)}</div>` : ''}${c.acuerdos ? `<div class="small"><b>Acuerdos:</b> ${X.br(c.acuerdos)}</div>` : ''}
       ${c.seguimiento ? `<div class="small ${c.segHecho ? 'muted' : ''}">📌 Seguimiento: ${X.fechaCorta(c.seguimiento)}${c.segHecho ? ' ✓' : ''}</div>` : ''}</span>
@@ -145,17 +149,18 @@ function tFamilias(g, al) {
   const n = t => M.all('tut_contactos', c => ids.has(c.alumno) && c.tipo === t).length;
   const sin = al.filter(a => !contactosDe(a.id).some(c => c.resultado !== 'no-contesta'));
   return `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>Contactos con familias</h2>
-      <button class="btn mini no" data-act="nuevoContacto">+ Nuevo contacto</button></div>
+      <button class="btn mini no" data-act="nuevoContacto">+ Nuevo contacto</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="reunion" title="Marca las familias que asisten; las demás pueden quedar como «No asiste»">👥 Reunión de familias</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="correo" title="Un mismo correo a varias familias">✉️ Correo a varias familias</button></div>
+    <p class="muted small">Cada actuación puede marcar a varios alumnos a la vez y se puede duplicar (📄) con otra fecha u otros alumnos.</p>
     <div class="tabs mini"><button class="${!filtroContacto ? 'on' : ''}" data-act="filtroCt" data-t="">Todos (${M.all('tut_contactos', c => ids.has(c.alumno)).length})</button>${Object.entries(CONTACTO).map(([k, t]) => `<button class="${filtroContacto === k ? 'on' : ''}" data-act="filtroCt" data-t="${k}">${t} (${n(k)})</button>`).join('')}</div>
-    ${todos.length ? `<ul class="lista">${todos.map(c => filaContacto(c, true)).join('')}</ul>` : '<div class="vacio">Sin contactos registrados.</div>'}</div>
+    ${todos.length ? `<ul class="lista">${agrupar(todos).map(g => filaContacto(g.c, true, g.als)).join('')}</ul>` : '<div class="vacio">Sin contactos registrados.</div>'}</div>
     <div class="card"><h2>👪 Familias sin contacto todavía (${sin.length})</h2>
       ${sin.length ? `<p class="small">${sin.map(a => `<span class="chip enlace" data-href="tutalumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</span>`).join(' ')}</p>` : '<p class="small">✅ Has contactado con todas las familias.</p>'}</div>`;
 }
 
-function filaConv(c, conNombre) {
+function filaConv(c, conNombre, als = [c.alumno]) {
   const a = M.get('alumnos', c.alumno), T = CONV[c.tipo] || { t: c.tipo, ico: '•', cls: '' };
   return `<li class="conv conv-${T.cls}"><span class="small fecha-c">${X.fechaCorta(c.fecha)}${c.franja ? '<br>' + X.h(c.franja) : ''}</span>
-    <span class="nom"><b>${T.ico} ${X.h(T.t)}</b>${conNombre ? ` · <span class="enlace" data-href="tutalumno/${encodeURIComponent(c.alumno)}">${X.h(a ? X.nombreAl(a) : '¿?')}</span>` : ''}${c.profesor ? ` <span class="muted small">(${X.h(c.profesor)})</span>` : ''}
+    <span class="nom"><b>${T.ico} ${X.h(T.t)}</b>${conNombre && als.length === 1 ? ` · <span class="enlace" data-href="tutalumno/${encodeURIComponent(c.alumno)}">${X.h(a ? X.nombreAl(a) : '¿?')}</span>` : ''}${loteTxt(c, als, conNombre, 'tut_convivencia')}${c.profesor ? ` <span class="muted small">(${X.h(c.profesor)})</span>` : ''}
       ${c.descripcion ? `<div class="small">${X.br(c.descripcion)}</div>` : ''}${c.medida ? `<div class="small"><b>Medida:</b> ${X.h(c.medida)}</div>` : ''}
       <div class="small muted">${c.familia ? `👪 Familia informada${c.via ? ' (' + X.h(c.via) + ')' : ''}` : (c.tipo !== 'positivo' ? '<span class="n-f">👪 Familia sin informar</span>' : '')}${c.jefatura ? ' · 🏫 Jefatura' : ''}${c.stilus ? ' · 💻 En Stilus' : ''}</div></span>
     <button class="icono no" data-act="editarConv" data-id="${c.id}" title="Editar">✏️</button></li>`;
@@ -170,7 +175,7 @@ function tConvivencia(g, al) {
       ${cuenta.map(({ a, n }) => { const tot = Object.entries(n).filter(([k]) => k !== 'positivo').reduce((s, [, v]) => s + v, 0);
         return `<tr class="enlace" data-href="tutalumno/${encodeURIComponent(a.id)}"><td class="izq">${X.h(X.nombreAl(a))}</td>${Object.keys(CONV).map(k => `<td>${n[k] || ''}</td>`).join('')}<td class="${tot >= UMBRAL_AMON ? 'n-f' : ''}"><b>${tot}</b></td></tr>`; }).join('')}
     </tbody></table>` : ''}
-    ${todos.length ? `<ul class="lista">${todos.map(c => filaConv(c, true)).join('')}</ul>` : '<div class="vacio">Sin incidencias registradas.</div>'}
+    ${todos.length ? `<ul class="lista">${agrupar(todos).map(g => filaConv(g.c, true, g.als)).join('')}</ul>` : '<div class="vacio">Sin incidencias registradas.</div>'}
     <p class="muted small">Tipos según el Decreto 51/2007 de convivencia de Castilla y León: conductas contrarias a las normas y conductas gravemente perjudiciales. «Total» no cuenta los reconocimientos positivos.</p></div>`;
 }
 
@@ -298,7 +303,7 @@ function vTutAlumno(id) {
       <button class="icono no" data-act="familiar" data-al="${id}" data-i="${i}" title="Editar">✏️</button></li>`).join('');
   const sep = (f.separar || []).map(x => M.get('alumnos', x)).filter(Boolean);
   const tl = [...r.cts.map(c => ({ f: c.fecha, html: filaContacto(c) })), ...convDe(id).map(c => ({ f: c.fecha, html: filaConv(c) })),
-    ...obsDe(id).map(o => ({ f: o.fecha, html: `<li><span class="small fecha-c">${X.fechaCorta(o.fecha)}</span><span class="nom">📝 <span class="chip">${X.h(o.etiqueta || '')}</span> ${X.br(o.texto)}</span><button class="icono no" data-act="editarObs" data-id="${o.id}">✏️</button></li>` }))]
+    ...obsDe(id).map(o => ({ f: o.fecha, html: `<li><span class="small fecha-c">${X.fechaCorta(o.fecha)}</span><span class="nom">📝 <span class="chip">${X.h(o.etiqueta || '')}</span>${loteTxt(o, [], false, 'tut_obs')} ${X.br(o.texto)}</span><button class="icono no" data-act="editarObs" data-id="${o.id}">✏️</button></li>` }))]
     .sort((x, y) => y.f.localeCompare(x.f));
   return X.cabecera(`🎓 ${X.h(X.nombreAl(a))}`, `<button class="btn mini sec" data-href="alumno/${encodeURIComponent(id)}">Ficha de clase</button>`, '#tutoria') + selectorAlumno(a) + `
   <div class="card"><div class="fila" style="flex-wrap:wrap;gap:6px">
@@ -311,7 +316,7 @@ function vTutAlumno(id) {
   ${X.fichaStilus ? X.fichaStilus(a) : ''}
   <div class="rejilla">
     <div class="card"><div class="fila"><h2>🧾 Datos personales</h2><button class="icono no" data-act="datosTut" data-al="${id}" title="Editar">✏️</button></div>
-      <div class="datos-tut">${dato('nacimiento', 'Fecha de nacimiento')}${dato('telAlumno', 'Teléfono del alumno/a')}${dato('emailAlumno', 'Correo del alumno/a')}${dato('direccion', 'Dirección')}${dato('optativas', 'Optativas / itinerario')}${dato('repite', 'Repetición / historial')}${dato('salud', '⚕️ Salud relevante')}${dato('neae', 'NEAE / medidas')}${dato('otros', 'Otros')}</div>
+      <div class="datos-tut">${dato('nacimiento', 'Fecha de nacimiento')}${dato('telAlumno', 'Teléfono del alumno/a')}${dato('emailAlumno', 'Correo del alumno/a')}${dato('direccion', 'Dirección')}${dato('optativas', 'Optativas / itinerario')}${dato('procedencia', 'Centro de procedencia')}${dato('cursoAnterior', 'Curso anterior')}${dato('futuro', 'Estudios o proyecto de futuro')}${dato('repite', 'Repetición / historial')}${dato('salud', '⚕️ Salud relevante')}${dato('neae', 'NEAE / medidas')}${dato('otros', 'Otros')}</div>
       ${['nacimiento', 'telAlumno', 'emailAlumno', 'direccion', 'optativas', 'repite', 'salud', 'neae', 'otros'].some(k => f[k]) ? '' : '<div class="vacio">Sin datos. Pulsa ✏️.</div>'}</div>
     <div class="card"><div class="fila"><h2>👪 Familia</h2><button class="btn mini no" data-act="familiar" data-al="${id}">+ Añadir</button></div>
       ${fam ? `<ul class="lista">${fam}</ul>` : '<div class="vacio">Sin familiares registrados.</div>'}</div>
@@ -333,15 +338,79 @@ function fichaTutoria(a) {
 const opcionesAl = (sel) => { const g = grupoTutoria(); return X.alumnosDe(g.id).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${X.h(X.nombreAl(a))}</option>`).join(''); };
 const opts = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${X.h(typeof v === 'string' ? v : v.t)}</option>`).join('');
 
+// ---------- actuaciones para varios alumnos (lotes) y duplicados ----------
+// Una actuación guardada para varios alumnos crea un registro por alumno con el mismo «lote».
+const delLote = (col, c) => c?.lote ? M.all(col, x => x.lote === c.lote) : c?.id ? [c] : [];
+const enLote = (col, c) => delLote(col, c).length;
+// Agrupa una lista de registros por lote: [{ c, als: [ids] }]
+function agrupar(xs) {
+  const vistos = new Map(), out = [];
+  for (const c of xs) {
+    if (c.lote && vistos.has(c.lote)) { vistos.get(c.lote).als.push(c.alumno); continue; }
+    const g = { c, als: [c.alumno] }; out.push(g); if (c.lote) vistos.set(c.lote, g);
+  }
+  return out;
+}
+const chipsAl = als => als.map(id => { const a = M.get('alumnos', id); return `<span class="chip enlace" data-href="tutalumno/${encodeURIComponent(id)}">${X.h(a ? X.nombreAl(a) : '¿?')}</span>`; }).join(' ');
+// Casillas de alumnado con «Todos / Ninguno / Invertir»; conResto: opción de anotar a los no marcados
+function campoAlumnos(sel, resto = '') {
+  const al = X.alumnosDe(grupoTutoria().id);
+  return `<label class="campo">Alumnado <span class="muted small" data-cuenta></span>
+      <span style="float:right"><button type="button" class="btn mini sec" data-sel="todos">Todos</button> <button type="button" class="btn mini sec" data-sel="nada">Ninguno</button> <button type="button" class="btn mini sec" data-sel="inv">Invertir</button></span></label>
+    <div class="al-multi">${al.map(a => `<label><input type="checkbox" name="al_${a.id}" ${sel.has(a.id) ? 'checked' : ''}> ${X.h(X.nombreAl(a))}</label>`).join('')}</div>
+    ${resto ? `<label class="check"><input type="checkbox" name="_resto"> <span>${resto}</span></label>` : ''}`;
+}
+function activarAlumnos(form) {
+  const cajas = [...form.querySelectorAll('.al-multi input')], cuenta = form.querySelector('[data-cuenta]');
+  const contar = () => { if (cuenta) cuenta.textContent = `(${cajas.filter(c => c.checked).length} de ${cajas.length})`; };
+  form.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => { cajas.forEach(c => { c.checked = b.dataset.sel === 'todos' ? true : b.dataset.sel === 'nada' ? false : !c.checked; }); contar(); });
+  cajas.forEach(c => c.onchange = contar); contar();
+}
+// Separa del resultado del formulario los alumnos marcados
+function alumnosMarcados(d) {
+  const ids = [], resto = [];
+  for (const k of Object.keys(d)) if (k.startsWith('al_')) { (d[k] ? ids : resto).push(k.slice(3)); delete d[k]; }
+  return { ids, resto };
+}
+// Guarda la actuación para cada alumno marcado (respeta los registros que ya existían en el lote)
+function guardarLote(col, c, d, ids) {
+  const previos = delLote(col, c), porAl = new Map(previos.map(x => [x.alumno, x]));
+  const lote = ids.length > 1 ? (c.lote || M.uid()) : null;
+  for (const p of previos) if (!ids.includes(p.alumno)) M.borrar(col, p.id);
+  const out = ids.map(al => { const p = porAl.get(al); const r = { creado: Date.now(), ...(p || {}), ...d, alumno: al, lote }; if (!p) delete r.id; return M.put(col, r, { silencioso: true }); });
+  M.tocar(); return out;
+}
+// Copia sin identidad: para «Duplicar» (nueva fecha, otros alumnos)
+const copia = (col, c) => { const { id, lote, creado, mod, segHecho, ...resto } = c; return { ...resto, fecha: hoy(), _sel: new Set(delLote(col, c).map(x => x.alumno)), _copia: true }; };
+const pieForm = (c, col) => X.botonesModal('Guardar', c.id ? `<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar${enLote(col, c) > 1 ? ` (${enLote(col, c)})` : ''}</button><button class="btn sec" value="duplicar" formnovalidate title="Crear una copia con otra fecha u otros alumnos">📄 Duplicar</button>` : '');
+const tituloForm = (c, col, nuevo, editar) => c._copia ? `📄 Duplicar: ${nuevo.toLowerCase()}` : c.id ? editar + (enLote(col, c) > 1 ? ` · ${enLote(col, c)} alumnos` : '') : nuevo;
+// Tras el formulario: borrar, duplicar o guardar. Devuelve los registros guardados o null.
+async function cerrarForm(col, c, r, reabrir) {
+  if (!r) return null;
+  const n = enLote(col, c);
+  if (r._accion === 'borrar') { if (confirm(n > 1 ? `¿Borrar esta actuación para los ${n} alumnos?` : '¿Borrar este registro?')) delLote(col, c).forEach(x => M.borrar(col, x.id)); X.pintar(); return null; }
+  const { _accion, _resto, ...d } = r;
+  const { ids, resto } = alumnosMarcados(d);
+  if (_accion === 'duplicar') { const cp = copia(col, { ...c, ...d }); if (ids.length) cp._sel = new Set(ids); reabrir(cp); return null; }
+  if (!ids.length) { X.toast('Marca al menos un alumno o alumna.'); reabrir({ ...c, ...d }); return null; }
+  const hechos = guardarLote(col, c._copia ? {} : c, d, ids);
+  if (_resto && resto.length) guardarLote(col, {}, { ...d, ...RESTO[col] }, resto);
+  X.toast(ids.length > 1 ? `Guardado para ${ids.length} alumnos${_resto && resto.length ? ` y ${resto.length} anotados como ${RESTO_TXT[col]}` : ''}.` : 'Guardado.', 4000);
+  X.pintar(); return hechos;
+}
+const RESTO = { tut_contactos: { resultado: 'no-contesta' } };
+const RESTO_TXT = { tut_contactos: '«no asiste / no contesta»' };
+const selDe = (col, c) => c._sel || new Set(c.id ? delLote(col, c).map(x => x.alumno) : c.alumno ? [c.alumno] : []);
+
 async function formContacto(c) {
-  const fam = ficha(c.alumno || '').familia || [];
-  const r = await X.modal(`<h2>${c.id ? 'Editar contacto' : 'Contacto con la familia'}</h2>
-    <label class="campo">Alumno/a</label><select name="alumno" required>${opcionesAl(c.alumno)}</select>
+  const col = 'tut_contactos', fam = ficha(c.alumno || '').familia || [];
+  const r = await X.modal(`<h2>${tituloForm(c, col, 'Contacto con la familia', 'Editar contacto')}</h2>
+    ${campoAlumnos(selDe(col, c), 'Anotar a las familias <b>no marcadas</b> como «No asiste / no contesta» (p. ej., reunión de familias)')}
     <div class="fila"><div style="flex:1"><label class="campo">Tipo</label><select name="tipo">${opts(CONTACTO, c.tipo || 'llamada')}</select></div>
       <div><label class="campo">Fecha</label><input type="date" name="fecha" required value="${c.fecha || hoy()}"></div>
       <div><label class="campo">Hora</label><input type="time" name="hora" value="${X.h(c.hora || '')}" style="width:100px"></div></div>
     <div class="fila"><div style="flex:1"><label class="campo">Con</label><input name="con" list="dl-con" value="${X.h(c.con || '')}" placeholder="Madre, padre, alumno/a…">
-      <datalist id="dl-con">${['Madre', 'Padre', 'Madre y padre', 'Tutor/a legal', 'Alumno/a', 'Familia y alumno/a', ...fam.map(p => p.nombre)].map(x => `<option value="${X.h(x)}">`).join('')}</datalist></div>
+      <datalist id="dl-con">${['Madre', 'Padre', 'Madre y padre', 'Tutor/a legal', 'Alumno/a', 'Familia y alumno/a', 'Familias del grupo', ...fam.map(p => p.nombre)].map(x => `<option value="${X.h(x)}">`).join('')}</datalist></div>
       <div style="flex:1"><label class="campo">Lo pide</label><select name="inicia">${opts({ tutor: 'El tutor', familia: 'La familia', otro: 'Otro (Jefatura, Orientación…)' }, c.inicia || 'tutor')}</select></div></div>
     <div class="fila"><div style="flex:1"><label class="campo">Motivo</label><select name="motivo">${MOTIVO.map(m => `<option ${m === c.motivo ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
       <div style="flex:1"><label class="campo">Resultado</label><select name="resultado">${opts(RESULTADO, c.resultado || 'hecho')}</select></div></div>
@@ -349,16 +418,14 @@ async function formContacto(c) {
     <label class="campo">Acuerdos ${X.dictarBtn('acuerdos')}</label><textarea name="acuerdos" rows="2">${X.h(c.acuerdos || '')}</textarea>
     <div class="fila"><div><label class="campo">Seguimiento el</label><input type="date" name="seguimiento" value="${c.seguimiento || ''}"></div>
       <label class="check" style="margin-top:22px"><input type="checkbox" name="segHecho" ${c.segHecho ? 'checked' : ''}> seguimiento hecho</label></div>
-    ${X.botonesModal('Guardar', c.id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
-  if (!r) return;
-  if (r._accion === 'borrar') { if (confirm('¿Borrar este contacto?')) M.borrar('tut_contactos', c.id); return X.pintar(); }
-  const { _accion, ...d } = r;
-  M.put('tut_contactos', { creado: Date.now(), ...c, ...d }); X.toast('Contacto guardado.'); X.pintar();
+    ${pieForm(c, col)}`, { onOpen: activarAlumnos });
+  await cerrarForm(col, c, r, formContacto);
 }
 
 async function formConv(c) {
-  const r = await X.modal(`<h2>${c.id ? 'Editar registro' : 'Amonestación / incidencia'}</h2>
-    <label class="campo">Alumno/a</label><select name="alumno" required>${opcionesAl(c.alumno)}</select>
+  const col = 'tut_convivencia';
+  const r = await X.modal(`<h2>${tituloForm(c, col, 'Amonestación / incidencia', 'Editar registro')}</h2>
+    ${campoAlumnos(selDe(col, c))}
     <div class="fila"><div style="flex:1"><label class="campo">Tipo</label><select name="tipo">${opts(CONV, c.tipo || 'amon-oral')}</select></div>
       <div><label class="campo">Fecha</label><input type="date" name="fecha" required value="${c.fecha || hoy()}"></div></div>
     <div class="fila"><div style="flex:1"><label class="campo">Hora / clase</label><input name="franja" value="${X.h(c.franja || '')}" placeholder="3.ª · Matemáticas"></div>
@@ -370,25 +437,21 @@ async function formConv(c) {
       <input name="via" value="${X.h(c.via || '')}" placeholder="por llamada, Stilus…" style="flex:1;min-width:140px">
       <label class="check"><input type="checkbox" name="jefatura" ${c.jefatura ? 'checked' : ''}> Comunicada a Jefatura</label>
       <label class="check"><input type="checkbox" name="stilus" ${c.stilus ? 'checked' : ''}> Anotada en Stilus</label></div>
-    ${X.botonesModal('Guardar', c.id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
-  if (!r) return;
-  if (r._accion === 'borrar') { if (confirm('¿Borrar este registro?')) M.borrar('tut_convivencia', c.id); return X.pintar(); }
-  const { _accion, ...d } = r;
-  const n = M.put('tut_convivencia', { ...c, ...d });
-  const tot = nAmon(n.alumno);
-  X.toast(tot >= UMBRAL_AMON && n.tipo !== 'positivo' ? `Guardado. ⚠️ Lleva ${tot} incidencias.` : 'Guardado.', 4000); X.pintar();
+    ${pieForm(c, col)}`, { onOpen: activarAlumnos });
+  const hechos = await cerrarForm(col, c, r, formConv);
+  const muchos = (hechos || []).filter(n => n.tipo !== 'positivo' && nAmon(n.alumno) >= UMBRAL_AMON);
+  if (muchos.length) X.toast(`⚠️ ${muchos.map(n => `${X.nombreAl(M.get('alumnos', n.alumno) || {})} lleva ${nAmon(n.alumno)}`).join(' · ')} incidencias.`, 5000);
 }
 
 async function formObs(o) {
-  const r = await X.modal(`<h2>Observación</h2>
-    <label class="campo">Alumno/a</label><select name="alumno" required>${opcionesAl(o.alumno)}</select>
+  const col = 'tut_obs';
+  const r = await X.modal(`<h2>${tituloForm(o, col, 'Observación', 'Editar observación')}</h2>
+    ${campoAlumnos(selDe(col, o))}
     <div class="fila"><div style="flex:1"><label class="campo">Etiqueta</label><select name="etiqueta">${ETIQ.map(m => `<option ${m === o.etiqueta ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
       <div><label class="campo">Fecha</label><input type="date" name="fecha" required value="${o.fecha || hoy()}"></div></div>
     <label class="campo">Texto ${X.dictarBtn('texto')}</label><textarea name="texto" rows="4" required>${X.h(o.texto || '')}</textarea>
-    ${X.botonesModal('Guardar', o.id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
-  if (!r) return;
-  if (r._accion === 'borrar') { M.borrar('tut_obs', o.id); return X.pintar(); }
-  const { _accion, ...d } = r; M.put('tut_obs', { ...o, ...d }); X.pintar();
+    ${pieForm(o, col)}`, { onOpen: activarAlumnos });
+  await cerrarForm(col, o, r, formObs);
 }
 
 // ---------------- acciones ----------------
@@ -431,7 +494,7 @@ const ACCIONES = {
     X.toast(`Acta importada: ${n} alumnos${nuevos ? ` (${nuevos} nuevos)` : ''} · ${datos.materias.length} materias.`, 5000); X.pintar();
   },
   filtroCt({ t }) { filtroContacto = t; X.pintar(); },
-  nuevoContacto({ al }) { return formContacto({ alumno: al }); },
+  nuevoContacto({ al, tipo }) { return formContacto(tipo === 'reunion' ? { tipo, con: 'Familias del grupo', motivo: 'Seguimiento', inicia: 'tutor' } : tipo ? { tipo, alumno: al } : { alumno: al }); },
   editarContacto({ id }) { return formContacto(M.get('tut_contactos', id)); },
   segHecho({ id }) { const c = M.get('tut_contactos', id); M.put('tut_contactos', { ...c, segHecho: true }); X.pintar(); },
   nuevaConv({ al }) { return formConv({ alumno: al }); },
@@ -439,17 +502,18 @@ const ACCIONES = {
   nuevaObs({ al }) { return formObs({ alumno: al }); },
   editarObs({ id }) { return formObs(M.get('tut_obs', id)); },
   agendaHecho({ id }) { const x = M.get('tut_agenda', id); M.put('tut_agenda', { ...x, hecho: !x.hecho }); X.pintar(); },
-  async editarAgenda({ id }) {
-    const x = id ? M.get('tut_agenda', id) : { grupo: grupoTutoria().id, fecha: hoy(), tipo: 'grupal' };
-    const r = await X.modal(`<h2>${id ? 'Editar actuación' : 'Nueva actuación del PAT'}</h2>
+  async editarAgenda({ id }, _b, copiaDe) {
+    const x = copiaDe || (id ? M.get('tut_agenda', id) : { grupo: grupoTutoria().id, fecha: hoy(), tipo: 'grupal' });
+    const r = await X.modal(`<h2>${copiaDe ? '📄 Duplicar actuación del PAT' : id ? 'Editar actuación' : 'Nueva actuación del PAT'}</h2>
       <label class="campo">Título</label><input name="titulo" required value="${X.h(x.titulo || '')}" placeholder="Técnicas de estudio, elección de modalidad…">
       <div class="fila"><div style="flex:1"><label class="campo">Tipo</label><select name="tipo">${opts(AGENDA, x.tipo)}</select></div>
         <div><label class="campo">Fecha</label><input type="date" name="fecha" required value="${x.fecha}"></div><div><label class="campo">Hora</label><input type="time" name="hora" value="${X.h(x.hora || '')}" style="width:100px"></div></div>
       <label class="campo">Notas ${X.dictarBtn('notas')}</label><textarea name="notas" rows="3">${X.h(x.notas || '')}</textarea>
       <label class="check"><input type="checkbox" name="hecho" ${x.hecho ? 'checked' : ''}> Hecho</label>
-      ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
+      ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button><button class="btn sec" value="duplicar" formnovalidate>📄 Duplicar</button>' : '')}`);
     if (!r) return;
     if (r._accion === 'borrar') { M.borrar('tut_agenda', id); return X.pintar(); }
+    if (r._accion === 'duplicar') { const { _accion, hecho, ...d } = r; return ACCIONES.editarAgenda({}, null, { grupo: x.grupo, ...d, fecha: hoy(), hecho: false }); }
     const { _accion, ...d } = r; M.put('tut_agenda', { ...x, ...d }); X.pintar();
   },
   async datosTut({ al }) {
@@ -458,6 +522,8 @@ const ACCIONES = {
     const r = await X.modal(`<h2>Datos personales</h2>
       <div class="fila"><div style="flex:1">${campo('nacimiento', 'Fecha de nacimiento')}</div><div style="flex:1">${campo('telAlumno', 'Teléfono del alumno/a')}</div></div>
       ${campo('emailAlumno', 'Correo del alumno/a')}${campo('direccion', 'Dirección')}${campo('optativas', 'Optativas / itinerario')}
+      <div class="fila"><div style="flex:1">${campo('procedencia', 'Centro de procedencia')}</div><div style="flex:1">${campo('cursoAnterior', 'Curso anterior (año y grupo)')}</div></div>
+      ${campo('futuro', 'Qué quiere estudiar o hacer en el futuro', true)}
       ${campo('repite', 'Repetición / historial', true)}${campo('salud', 'Salud relevante (alergias, medicación…)', true)}${campo('neae', 'NEAE / medidas de atención', true)}${campo('otros', 'Otros', true)}
       <p class="muted small">Datos de categoría especial (salud): anota solo lo necesario para la atención educativa.</p>
       ${X.botonesModal()}`);
