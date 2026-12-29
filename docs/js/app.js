@@ -20,7 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 
-const VERSION = '0.24.2 · Movil: otro metodo de descarga';
+const VERSION = '0.24.3 · Movil: aviso de navegador integrado';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -593,7 +593,8 @@ const clsNota = n => n == null ? '' : !EV.aprueba(n) ? 'n-f' : n >= EV.escala().
 const copiaMovil = async () => { toast('Preparando la copia cifrada…'); return entregarArchivo(await ST.prepararCopia(), { titulo: '🗄️ Copia cifrada', ayuda: 'Guárdala fuera del móvil: <b>Compartir</b> y elige OneDrive (otra carpeta que no sea «datos»), Drive o correo; o <b>Descargar</b>. Solo se abre con tu contraseña.' }); };
 // Entrega un archivo ya preparado: «Compartir» (OneDrive) o «Descargar», cada uno con su propio toque.
 // Dos formas de descargar (blob y data:) porque algunos Android no guardan las descargas «blob:».
-const navegador = () => { const u = navigator.userAgent; return /EdgA\//.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox\//.test(u) ? 'Firefox' : /OPR\//.test(u) ? 'Opera' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'otro'; };
+const integrado = () => /; wv\)|BingWeb|Bing\/|FBAN|FBAV|Instagram|OneDrive|Outlook/i.test(navigator.userAgent);
+const navegador = () => { const u = navigator.userAgent; if (/BingWeb|Bing\//i.test(u)) return 'Bing'; if (integrado()) return 'un navegador integrado'; return /EdgA\//.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox\//.test(u) ? 'Firefox' : /OPR\//.test(u) ? 'Opera' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'otro'; };
 async function entregarArchivo(file, { titulo, ayuda }) {
   const bin = new File([file], file.name, { type: 'application/octet-stream' });
   const url = URL.createObjectURL(bin), share = ST.puedeCompartir(file);
@@ -607,7 +608,7 @@ async function entregarArchivo(file, { titulo, ayuda }) {
       <a class="btn sec ent-d" href="${dataUrl}" download="${h(file.name)}" style="text-align:center;text-decoration:none">⬇ Descargar (otro método)</a>
     </div>
     <p class="small" id="ent-est"></p>
-    <p class="muted small">Si no aparece en «Descargas», mira en el navegador › ⋮ › Descargas. ${share || navegador() === 'Chrome' ? '' : `<b>${navegador()}</b> no permite compartir archivos. En Android, abre la app con <b>Chrome</b>: allí sí aparece «Compartir» (la primera vez, «Traer de OneDrive»).`}</p>
+    <p class="muted small">Si no aparece en «Descargas», mira en el navegador › ⋮ › Descargas. ${share || navegador() === 'Chrome' ? '' : integrado() ? `<b>Estás en ${navegador() === 'Bing' ? 'el navegador de la app Bing' : 'el navegador integrado de otra app'}</b>: no permite descargar ni compartir archivos. Abre la app en <b>Chrome</b> (⋮ › Abrir en Chrome, o escribe la dirección en Chrome).` : `<b>${navegador()}</b> no permite compartir archivos. En Android, abre la app con <b>Chrome</b>: allí sí aparece «Compartir» (la primera vez, «Traer de OneDrive»).`}</p>
     <p class="muted small">Diagnóstico: ${navegador()} · compartir archivos: ${share ? 'sí' : 'no'} · ${standalone ? 'app instalada' : 'pestaña'} · ${Math.round(file.size / 1024)} KB</p>
     <div class="acciones"><button class="btn sec" value="cancel">Cerrar</button></div>`, { libre: true, onOpen: f => {
     const est = t => { f.querySelector('#ent-est').textContent = t; };
