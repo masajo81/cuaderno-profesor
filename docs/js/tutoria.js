@@ -7,6 +7,8 @@
 import * as M from './model.js';
 import * as EV from './evaluacion.js';
 import * as AC from './actas.js';
+import * as CAL from './calendario.js';
+import * as PL from './plantillas.js';
 
 let X;            // utilidades de app.js (h, modal, toast…)
 let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroContacto = '', IMPACTA = null;
@@ -41,6 +43,7 @@ export function instalar(ctx) {
     SECCION: { tutalumno: 'tutoria' },
     ACCIONES,
     FICHA: fichaTutoria,
+    avisosHoy,
     hayTutoria: () => !!grupoTutoria()
   };
 }
@@ -92,11 +95,11 @@ function textoAsis(r) {
 function vTutoria() {
   const g = grupoTutoria();
   if (!g) return X.cabecera('🎓 Tutoría') + `<div class="card"><div class="vacio">No tienes ningún grupo marcado como tutoría.<br>Ve a <b>Grupos</b>, abre tu grupo y pulsa <b>☆ Marcar tutoría</b>.</div><button class="btn" data-href="grupos">Ir a Grupos</button></div>`;
-  const TABS = { resumen: '📋 Resumen', familias: '👪 Familias', convivencia: '⚖️ Convivencia', plano: '🪑 Plano del aula', agenda: '🗓️ Agenda PAT', evaluaciones: '🎯 Evaluaciones' };
+  const TABS = { resumen: '📋 Resumen', familias: '👪 Familias', convivencia: '⚖️ Convivencia', plano: '🪑 Plano del aula', agenda: '🗓️ Agenda PAT', evaluaciones: '🎯 Evaluaciones', informe: '📑 Informe' };
   if (!TABS[tabTut]) tabTut = 'resumen';
   const tabs = `<div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button data-act="tabTut" data-t="${k}" class="${tabTut === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const al = X.alumnosDe(g.id);
-  const cuerpo = { resumen: tResumen, familias: tFamilias, convivencia: tConvivencia, plano: tPlano, agenda: tAgenda, evaluaciones: tEvaluaciones }[tabTut](g, al);
+  const cuerpo = { resumen: tResumen, familias: tFamilias, convivencia: tConvivencia, plano: tPlano, agenda: tAgenda, evaluaciones: tEvaluaciones, informe: tInforme }[tabTut](g, al);
   return X.cabecera(`🎓 Tutoría · ${X.h(g.nombre)}`) + tabs + cuerpo;
 }
 
@@ -153,6 +156,7 @@ function tFamilias(g, al) {
     <p class="muted small">Cada actuación puede marcar a varios alumnos a la vez y se puede duplicar (📄) con otra fecha u otros alumnos.</p>
     <div class="tabs mini"><button class="${!filtroContacto ? 'on' : ''}" data-act="filtroCt" data-t="">Todos (${M.all('tut_contactos', c => ids.has(c.alumno)).length})</button>${Object.entries(CONTACTO).map(([k, t]) => `<button class="${filtroContacto === k ? 'on' : ''}" data-act="filtroCt" data-t="${k}">${t} (${n(k)})</button>`).join('')}</div>
     ${todos.length ? `<ul class="lista">${agrupar(todos).map(g => filaContacto(g.c, true, g.als)).join('')}</ul>` : '<div class="vacio">Sin contactos registrados.</div>'}</div>
+    ${(() => { const r = sinContactoTrim(); return r ? `<div class="card"><h2>📆 Sin contacto este trimestre (${r.t.n}.º) · ${r.sin.length} de ${r.al.length}</h2>${r.sin.length ? `<p class="small">${chipsAl(r.sin.map(a => a.id))}</p><p class="muted small">Desde el ${X.fechaCorta(r.mitad)} (mitad del trimestre) te aviso en Hoy. Puedes registrarlas a la vez con ✉️ Correo a varias familias.</p>` : `<p class="small">✅ Has contactado con todas las familias este trimestre.</p>`}</div>` : ""; })()}
     <div class="card"><h2>👪 Familias sin contacto todavía (${sin.length})</h2>
       ${sin.length ? `<p class="small">${sin.map(a => `<span class="chip enlace" data-href="tutalumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</span>`).join(' ')}</p>` : '<p class="small">✅ Has contactado con todas las familias.</p>'}</div>`;
 }
@@ -190,6 +194,68 @@ function tAgenda(g) {
     ${pas.length ? `<div class="card"><details><summary><b>Realizado (${pas.length})</b></summary><ul class="lista">${pas.map(fila).join('')}</ul></details></div>` : ''}`;
 }
 
+
+// ---------- Familias sin contacto en el trimestre (aviso a partir de la mitad) ----------
+const contactoReal = c => c.resultado !== 'no-contesta';
+function sinContactoTrim(f = hoy()) {
+  const g = grupoTutoria(); if (!g) return null;
+  const t = CAL.trimestreDe(f);
+  const al = X.alumnosDe(g.id);
+  const sin = al.filter(a => !M.all('tut_contactos', c => c.alumno === a.id && c.fecha >= t.ini && c.fecha <= t.fin && contactoReal(c)).length);
+  const mitad = M.iso(new Date((M.deIso(t.ini).getTime() + M.deIso(t.fin).getTime()) / 2));
+  return { t, sin, mitad, al };
+}
+function avisosHoy(f) {
+  const r = sinContactoTrim(f); if (!r || !r.sin.length || f < r.mitad || f > r.t.fin) return '';
+  return `<div class="aviso"><span>👪 ${r.sin.length} de ${r.al.length} familias de tu tutoría no tienen contacto este trimestre (${r.t.n}.º, hasta el ${X.fechaCorta(r.t.fin)}).</span><button class="btn mini sec" data-act="irFamilias">Ver</button></div>`;
+}
+
+// ---------- Informe de tutoría del trimestre ----------
+let trimInf = 0;
+function tInforme(g, al) {
+  const t = CAL.TRIM.find(x => x.n === trimInf) || CAL.trimestreDe(hoy()); trimInf = t.n;
+  const dentro = c => c.fecha >= t.ini && c.fecha <= t.fin;
+  const ids = new Set(al.map(a => a.id));
+  const cts = M.all('tut_contactos', c => ids.has(c.alumno) && dentro(c));
+  const conv = M.all('tut_convivencia', c => ids.has(c.alumno) && dentro(c));
+  const ev = evalDe; const filas = al.map(a => {
+    const r = resumenAl(a), e = ev(a.id, t.n), cc = conv.filter(c => c.alumno === a.id), ct = cts.filter(c => c.alumno === a.id);
+    return { a, r, e, cc, ct, inc: cc.filter(c => c.tipo !== 'positivo').length, pos: cc.filter(c => c.tipo === 'positivo').length, real: ct.filter(contactoReal).length };
+  });
+  const porTipo = obj => Object.entries(obj).map(([k, v]) => ({ k, v })).filter(x => x.v);
+  const nCt = porTipo(Object.fromEntries(Object.keys(CONTACTO).map(k => [k, agrupar(cts.filter(c => c.tipo === k)).length])));
+  const nConv = porTipo(Object.fromEntries(Object.keys(CONV).map(k => [k, conv.filter(c => c.tipo === k).length])));
+  const conE = filas.filter(x => x.e && x.e.suspensas != null);
+  const medias = conE.filter(x => x.e.media != null);
+  const pct = (a, b) => b ? Math.round(100 * a / b) + ' %' : '—';
+  const sinFam = filas.filter(x => !x.real);
+  const tabsT = `<div class="tabs mini no-imprimir">${CAL.TRIM.map(x => `<button class="${x.n === t.n ? 'on' : ''}" data-act="trimInf" data-n="${x.n}">${x.n}.º trimestre</button>`).join('')}</div>`;
+  return tabsT + `<div class="card informe-tut">
+    <h2>📑 Informe de tutoría · ${X.h(g.nombre)} · ${t.n}.º trimestre</h2>
+    <p class="small muted">Del ${X.fechaCorta(t.ini)} al ${X.fechaCorta(t.fin)} · ${al.length} alumnos · elaborado el ${X.fechaCorta(hoy())}</p>
+    <h3>1. Resultados académicos (${t.n}.ª evaluación)</h3>
+    ${conE.length ? `<table class="tabla"><tbody>
+      <tr><td class="izq">Alumnado con todo aprobado</td><td><b>${conE.filter(x => x.e.suspensas === 0).length}</b></td><td>${pct(conE.filter(x => x.e.suspensas === 0).length, conE.length)}</td></tr>
+      <tr><td class="izq">Con 1 o 2 materias suspensas</td><td><b>${conE.filter(x => x.e.suspensas > 0 && x.e.suspensas < 3).length}</b></td><td>${pct(conE.filter(x => x.e.suspensas > 0 && x.e.suspensas < 3).length, conE.length)}</td></tr>
+      <tr><td class="izq">Con 3 o más suspensas</td><td><b>${conE.filter(x => x.e.suspensas >= 3).length}</b></td><td>${pct(conE.filter(x => x.e.suspensas >= 3).length, conE.length)}</td></tr>
+      <tr><td class="izq">Nota media del grupo</td><td colspan="2"><b>${medias.length ? X.fmt(medias.reduce((s, x) => s + x.e.media, 0) / medias.length) : '—'}</b></td></tr>
+    </tbody></table>` : '<p class="small muted">Sin acta de esta evaluación (Tutoría › Evaluaciones › Importar acta).</p>'}
+    <h3>2. Asistencia</h3>
+    <p class="small">${filas.filter(x => x.r.alertas.some(a => /asistencia/.test(a))).length} alumnos con asistencia por debajo del 85 %. Fuente: Stilus si se ha importado; si no, mis clases.</p>
+    <h3>3. Convivencia</h3>
+    <p class="small">${nConv.length ? nConv.map(x => `${CONV[x.k].ico} ${CONV[x.k].t}: <b>${x.v}</b>`).join(' · ') : 'Sin incidencias registradas en el trimestre.'}</p>
+    <h3>4. Relación con las familias</h3>
+    <p class="small">${nCt.length ? nCt.map(x => `${CONTACTO[x.k]}: <b>${x.v}</b>`).join(' · ') : 'Sin contactos registrados.'} · Familias contactadas: <b>${al.length - sinFam.length} de ${al.length}</b>.${sinFam.length ? ` Sin contacto: ${sinFam.map(x => X.h(X.nombreAl(x.a))).join(', ')}.` : ''}</p>
+    <h3>5. Detalle por alumno</h3>
+    <div style="overflow-x:auto"><table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th>% asist.</th><th>Susp.</th><th>Media</th><th title="Incidencias en el trimestre">⚖️</th><th title="Reconocimientos positivos">⭐</th><th title="Contactos con la familia en el trimestre">👪</th><th class="izq">Alertas</th></tr></thead><tbody>
+      ${filas.map(x => `<tr><td class="izq">${X.h(X.nombreAl(x.a))}</td>${celdaAsis(x.r)}<td class="${x.e?.suspensas >= 3 ? 'n-f' : ''}">${x.e?.suspensas ?? ''}</td><td class="${X.clsNota(x.e?.media)}">${X.fmt(x.e?.media)}</td><td class="${x.inc >= UMBRAL_AMON ? 'n-f' : ''}">${x.inc || ''}</td><td>${x.pos || ''}</td><td class="${x.real ? '' : 'n-f'}">${x.real || '0'}</td><td class="izq small">${x.r.alertas.map(X.h).join(', ')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <h3>6. Valoración y propuestas</h3>
+    <textarea class="tev-in inf-val" data-al="${g.id}" data-k="informe${t.n}" rows="4" placeholder="Valoración del trimestre y propuestas de mejora (se guarda sola)…">${X.h(M.get('tut_evals', `${g.id}|inf${t.n}`)?.texto || '')}</textarea>
+    <div class="firmas-inf"><div>Fdo.: El/la tutor/a</div></div>
+  </div>
+  <p class="muted small no-imprimir">Descárgalo con ⬇ PDF (para Jefatura de Estudios) o ⬇ Excel.</p>`;
+}
 // ---------- Acta de Stilus: revisión antes de importar ----------
 const claveNom = s => EV.sinTildes(s).replace(/[^a-z, ]/g, '').replace(/\s*,\s*/g, ', ');
 function revisionActa(g, al) {
@@ -402,6 +468,30 @@ const RESTO = { tut_contactos: { resultado: 'no-contesta' } };
 const RESTO_TXT = { tut_contactos: '«no asiste / no contesta»' };
 const selDe = (col, c) => c._sel || new Set(c.id ? delLote(col, c).map(x => x.alumno) : c.alumno ? [c.alumno] : []);
 
+// Correos de las familias de los alumnos marcados (los de contacto preferente; si no hay, todos los que tengan correo)
+function correosDe(ids) {
+  const out = [], sin = [];
+  for (const id of ids) {
+    const fam = (ficha(id).familia || []).filter(p => p.email);
+    const pref = fam.filter(p => p.preferente);
+    const usar = pref.length ? pref : fam;
+    if (!usar.length) sin.push(id); usar.forEach(p => out.push(p.email.trim()));
+  }
+  return { correos: [...new Set(out)], sin };
+}
+function activarCorreo(form) {
+  const b = form.querySelector('[data-correo]'), info = form.querySelector('[data-correo-info]'); if (!b) return;
+  const marcados = () => [...form.querySelectorAll('.al-multi input')].filter(c => c.checked).map(c => c.name.slice(3));
+  const pintarInfo = () => { const { correos, sin } = correosDe(marcados()); info.textContent = `${correos.length} correo${correos.length === 1 ? '' : 's'}${sin.length ? ` · ${sin.length} sin correo en la ficha` : ''}`; };
+  form.querySelectorAll('.al-multi input, [data-sel]').forEach(x => x.addEventListener('click', () => setTimeout(pintarInfo)));
+  pintarInfo();
+  b.onclick = () => {
+    const { correos } = correosDe(marcados());
+    if (!correos.length) return alert('Ninguna familia marcada tiene correo en su ficha (Tutoría › alumno › Familia).');
+    const q = new URLSearchParams({ bcc: correos.join(','), subject: form.asunto.value || '', body: form.resumen.value || '' }).toString().replace(/\+/g, '%20');
+    location.href = 'mailto:?' + q;
+  };
+}
 async function formContacto(c) {
   const col = 'tut_contactos', fam = ficha(c.alumno || '').familia || [];
   const r = await X.modal(`<h2>${tituloForm(c, col, 'Contacto con la familia', 'Editar contacto')}</h2>
@@ -414,11 +504,13 @@ async function formContacto(c) {
       <div style="flex:1"><label class="campo">Lo pide</label><select name="inicia">${opts({ tutor: 'El tutor', familia: 'La familia', otro: 'Otro (Jefatura, Orientación…)' }, c.inicia || 'tutor')}</select></div></div>
     <div class="fila"><div style="flex:1"><label class="campo">Motivo</label><select name="motivo">${MOTIVO.map(m => `<option ${m === c.motivo ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
       <div style="flex:1"><label class="campo">Resultado</label><select name="resultado">${opts(RESULTADO, c.resultado || 'hecho')}</select></div></div>
-    <label class="campo">Qué se habló ${X.dictarBtn('resumen')}</label><textarea name="resumen" rows="3">${X.h(c.resumen || '')}</textarea>
+    <label class="campo">Asunto (para correos y mensajes)</label><input name="asunto" value="${X.h(c.asunto || '')}" placeholder="Reunión inicial de familias">
+    <label class="campo">Qué se habló / texto del mensaje ${PL.selector('mensaje', 'resumen')} ${X.dictarBtn('resumen')}</label><textarea name="resumen" rows="4">${X.h(c.resumen || '')}</textarea>
+    <p class="small"><button type="button" class="btn mini sec" data-correo title="Abre tu programa de correo con las direcciones de las familias marcadas en copia oculta (CCO)">📧 Abrir en mi correo (CCO a las familias marcadas)</button> <span class="muted" data-correo-info></span></p>
     <label class="campo">Acuerdos ${X.dictarBtn('acuerdos')}</label><textarea name="acuerdos" rows="2">${X.h(c.acuerdos || '')}</textarea>
     <div class="fila"><div><label class="campo">Seguimiento el</label><input type="date" name="seguimiento" value="${c.seguimiento || ''}"></div>
       <label class="check" style="margin-top:22px"><input type="checkbox" name="segHecho" ${c.segHecho ? 'checked' : ''}> seguimiento hecho</label></div>
-    ${pieForm(c, col)}`, { onOpen: activarAlumnos });
+    ${pieForm(c, col)}`, { onOpen: f => { activarAlumnos(f); PL.activar(f); activarCorreo(f); } });
   await cerrarForm(col, c, r, formContacto);
 }
 
@@ -494,6 +586,8 @@ const ACCIONES = {
     X.toast(`Acta importada: ${n} alumnos${nuevos ? ` (${nuevos} nuevos)` : ''} · ${datos.materias.length} materias.`, 5000); X.pintar();
   },
   filtroCt({ t }) { filtroContacto = t; X.pintar(); },
+  trimInf({ n }) { trimInf = Number(n); X.pintar(); },
+  irFamilias() { tabTut = 'familias'; location.hash = 'tutoria'; X.router(); },
   nuevoContacto({ al, tipo }) { return formContacto(tipo === 'reunion' ? { tipo, con: 'Familias del grupo', motivo: 'Seguimiento', inicia: 'tutor' } : tipo ? { tipo, alumno: al } : { alumno: al }); },
   editarContacto({ id }) { return formContacto(M.get('tut_contactos', id)); },
   segHecho({ id }) { const c = M.get('tut_contactos', id); M.put('tut_contactos', { ...c, segHecho: true }); X.pintar(); },
@@ -616,6 +710,7 @@ function onChange(e) {
   if (IMPACTA && t.id === 'acta-ev') { IMPACTA.ev = Number(t.value); return; }
   if (IMPACTA && t.matches?.('.acta-al')) { IMPACTA.mapa[t.dataset.n] = t.value; return X.pintar(); }
   if (!t.matches?.('.tev-in')) return;
+  if (/^informe\d$/.test(t.dataset.k)) { M.put('tut_evals', { id: `${t.dataset.al}|inf${t.dataset.k.slice(7)}`, texto: t.value }); return; }
   if (t.dataset.k === 'grupo') { M.put('tut_evals', { id: `${t.dataset.al}|ev${evTut}|grupo`, texto: t.value }); return; }
   const id = `${t.dataset.al}|ev${evTut}`, r = M.get('tut_evals', id) || { id, alumno: t.dataset.al, ev: evTut };
   M.put('tut_evals', { ...r, [t.dataset.k]: t.dataset.k === 'suspensas' ? (t.value === '' ? null : Number(t.value)) : t.value });

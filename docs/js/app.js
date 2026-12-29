@@ -13,7 +13,7 @@ import * as REU from './reuniones.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.11.0 · Reuniones y actuaciones en grupo';
+const VERSION = '0.12.0 · Plantillas, informe de tutoria y actas';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -322,6 +322,8 @@ const esNoLectivo = f => !!CAL.noLectivo(f);
 // ======================================================================
 // Vista: HOY
 // ======================================================================
+// Avisos de otros módulos en la pantalla Hoy (reuniones, tutoría…)
+const AVISOS_HOY = [];
 function avisos() {
   const out = [], e = ST.estado;
   if (ST.esPC && e.permiso === 'sin-carpeta') out.push(`<div class="aviso"><span>💾 Conecta la carpeta de OneDrive para guardar ahí tus datos y las copias automáticas.</span><button class="btn mini" data-act="conectar">Conectar</button></div>`);
@@ -355,7 +357,7 @@ function vHoy() {
   const nav = `<div class="dia-nav"><button class="icono" data-act="dia" data-d="-1" title="Día anterior">◀</button>
     ${esHoy ? '' : '<button class="btn mini sec" data-act="dia" data-d="0">Hoy</button>'}
     <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
-  let html = cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a>`) + avisos();
+  let html = cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a>`) + avisos() + AVISOS_HOY.map(fn => { try { return fn(f) || ''; } catch (e) { return ''; } }).join('');
   const nlHoy = CAL.noLectivo(f);
   if (nlHoy && entradas.length) return html + `<div class="card vacio">🎉 Día no lectivo: <b>${h(nlHoy)}</b>.<br><span class="muted small">Calendario escolar de Castilla y León 2026-27.</span><br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día ▶</button></div>`;
   if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;
@@ -1339,8 +1341,9 @@ function aplicarHorario(cfg) {
   Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
   S.conectar({ importarActa: T.ACCIONES.importarActa });
-  const RE = REU.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar });
-  Object.assign(VISTAS, RE.VISTAS); Object.assign(ACCIONES, RE.ACCIONES);
+  const RE = REU.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, curso });
+  Object.assign(VISTAS, RE.VISTAS); Object.assign(SECCION, RE.SECCION); Object.assign(ACCIONES, RE.ACCIONES); AVISOS_HOY.push(RE.avisosHoy);
+  if (T.avisosHoy) AVISOS_HOY.push(T.avisosHoy);
   const P = COMP.instalar({ h, fmt, clsNota, gTag, nombreAl, alumnosVista, verColores: cl => cl.grupos.length > 1 && !grupoSel[cl.id], clasesDeAlumno, colorClase, pintar });
   Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); FICHA_EXTRA.splice(1, 0, P.FICHA);
 }

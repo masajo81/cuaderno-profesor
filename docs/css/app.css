@@ -363,3 +363,17 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .al-multi { max-height: 240px; overflow-y: auto; border: 1px solid #ddd; border-radius: 8px; padding: 6px 8px; columns: 2 200px; }
 .al-multi label { display: flex; gap: 6px; align-items: center; padding: 2px 0; break-inside: avoid; }
 @media (max-width: 760px) { #nav a { font-size: .62rem; padding: 6px 1px; } }
+.acta-reu { font-family: Georgia, 'Times New Roman', serif; line-height: 1.55; }
+.acta-reu .acta-cab { display: flex; gap: 12px; align-items: center; border-bottom: 2px solid #333; padding-bottom: 8px; margin-bottom: 12px; }
+.acta-reu .acta-cab img { height: 52px; }
+.acta-reu .acta-tit { text-align: center; font-size: 1.1rem; letter-spacing: .03em; margin: 14px 0; }
+.acta-reu h3 { font-size: 1rem; margin: 14px 0 4px; text-transform: uppercase; letter-spacing: .03em; }
+.acta-reu .firmas { display: flex; justify-content: space-between; gap: 30px; margin-top: 60px; }
+.acta-reu .firmas div { flex: 1; border-top: 1px solid #333; padding-top: 6px; text-align: center; font-size: .9rem; }
+.plantillas { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-weight: 400; }
+.plantillas select { width: auto; font-size: .8rem; padding: 2px 4px; }
+.informe-tut h3 { font-size: 1rem; margin: 16px 0 6px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }
+.informe-tut .inf-val { width: 100%; }
+.firmas-inf { display: flex; justify-content: flex-end; margin-top: 50px; }
+.firmas-inf div { width: 240px; border-top: 1px solid #333; text-align: center; padding-top: 6px; font-size: .9rem; }
+@media print { .informe-tut textarea { border: none; resize: none; } }

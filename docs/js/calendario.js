@@ -19,7 +19,9 @@ export const NO_LECTIVOS = [
 // Inicio de clases (ESO y Bachillerato) y fin por etapa
 export const INICIO_LECTIVO = '2026-09-15';
 export const FIN_LECTIVO = { ESO: '2027-06-24', BACH1: '2027-06-17', BACH2: '2027-05-21' };
-const TRIM = [{ n: 1, fin: '2026-12-22' }, { n: 2, fin: '2027-03-19' }, { n: 3, fin: '2027-06-24' }];
+export const TRIM = [{ n: 1, ini: '2026-09-15', fin: '2026-12-22' }, { n: 2, ini: '2027-01-11', fin: '2027-03-19' }, { n: 3, ini: '2027-03-31', fin: '2027-06-24' }];
+// Trimestre de una fecha; en vacaciones, el que acaba de terminar
+export const trimestreDe = f => TRIM.find(t => f >= t.ini && f <= t.fin) || [...TRIM].reverse().find(t => t.fin < f) || TRIM[0];
 const EXAMEN_CADA = { GEH: 1, HMC: 2, HART: 2 };
 // Ajustes del profesor a la programación (sesiones) y unidades de cierre con fecha propia: repaso y desconexión
 const FINALES = { HART: { 11: { sesiones: 7 }, 16: { sesiones: 4 }, 17: { sesiones: 5 }, 18: { sesiones: 5 }, 19: { sesiones: 5 }, 20: { sesiones: 2, desde: '2027-05-17', titulo: 'Las mujeres en la Historia del Arte' }, 21: { resto: true } } };
