@@ -9,6 +9,7 @@ import * as EV from './evaluacion.js';
 import * as AC from './actas.js';
 import * as CAL from './calendario.js';
 import * as PL from './plantillas.js';
+import * as G from './graficos.js';
 
 let X;            // utilidades de app.js (h, modal, toast…)
 let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroContacto = '', IMPACTA = null;
@@ -42,8 +43,8 @@ export function instalar(ctx) {
   document.addEventListener('dragleave', e => e.target.closest?.('.puesto, .sin-sitio')?.classList.remove('sobre'));
   document.addEventListener('drop', onDrop);
   return {
-    VISTAS: { tutoria: vTutoria, tutalumno: vTutAlumno },
-    SECCION: { tutalumno: 'tutoria' },
+    VISTAS: { tutoria: vTutoria, tutalumno: vTutAlumno, tutfam: vTutFam },
+    SECCION: { tutalumno: 'tutoria', tutfam: 'tutoria' },
     ACCIONES,
     FICHA: fichaTutoria,
     avisosHoy,
@@ -151,11 +152,13 @@ function filaContacto(c, conNombre, als = [c.alumno]) {
 }
 
 function tFamilias(g, al) {
+  const modos = `<div class="tabs mini no-imprimir"><button class="${famModo === 'lista' ? 'on' : ''}" data-act="famModo" data-m="lista">📋 Registro</button><button class="${famModo === 'informe' ? 'on' : ''}" data-act="famModo" data-m="informe">📊 Informe de actuaciones</button></div>`;
+  if (famModo === 'informe') return modos + informeFamilias(g, al);
   const ids = new Set(al.map(a => a.id));
   const todos = M.all('tut_contactos', c => ids.has(c.alumno) && (!filtroContacto || c.tipo === filtroContacto)).sort(ordenCt);
   const n = t => M.all('tut_contactos', c => ids.has(c.alumno) && c.tipo === t).length;
-  const sin = al.filter(a => !contactosDe(a.id).some(c => c.resultado !== 'no-contesta'));
-  return `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>Contactos con familias</h2>
+  const sin = al.filter(a => !contactosDe(a.id).some(contactoReal));
+  return modos + avisoIntentos(al) + `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>Contactos con familias</h2>
       <button class="btn mini no" data-act="nuevoContacto">+ Nuevo contacto</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="reunion" title="Marca las familias que asisten; las demás pueden quedar como «No asiste»">👥 Reunión de familias</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="correo" title="Un mismo correo o mensaje de Stilus a varias familias">✉️ Correo / mensaje Stilus a varias familias</button></div>
     <p class="muted small">Cada actuación puede marcar a varios alumnos a la vez y se puede duplicar (📄) con otra fecha u otros alumnos.</p>
     <div class="tabs mini"><button class="${!filtroContacto ? 'on' : ''}" data-act="filtroCt" data-t="">Todos (${M.all('tut_contactos', c => ids.has(c.alumno)).length})</button>${Object.entries(CONTACTO).map(([k, t]) => `<button class="${filtroContacto === k ? 'on' : ''}" data-act="filtroCt" data-t="${k}">${t} (${n(k)})</button>`).join('')}</div>
@@ -200,7 +203,7 @@ function tAgenda(g) {
 
 
 // ---------- Familias sin contacto en el trimestre (aviso a partir de la mitad) ----------
-const contactoReal = c => c.resultado !== 'no-contesta';
+const contactoReal = c => !c.resultado || c.resultado === 'hecho';   // «no contesta» y «pendiente de respuesta» son intentos
 function sinContactoTrim(f = hoy()) {
   const g = grupoTutoria(); if (!g) return null;
   const t = CAL.trimestreDe(f);
@@ -209,7 +212,8 @@ function sinContactoTrim(f = hoy()) {
   const mitad = M.iso(new Date((M.deIso(t.ini).getTime() + M.deIso(t.fin).getTime()) / 2));
   return { t, sin, mitad, al };
 }
-function avisosHoy(f) {
+function avisosHoy(f) { const g = grupoTutoria(); return (g ? avisoIntentos(X.alumnosDe(g.id), true) : '') + avisoTrim(f); }
+function avisoTrim(f) {
   const r = sinContactoTrim(f); if (!r || !r.sin.length || f < r.mitad || f > r.t.fin) return '';
   return `<div class="aviso"><span>👪 ${r.sin.length} de ${r.al.length} familias de tu tutoría no tienen contacto este trimestre (${r.t.n}.º, hasta el ${X.fechaCorta(r.t.fin)}).</span><button class="btn mini sec" data-act="irFamilias">Ver</button></div>`;
 }
@@ -249,7 +253,7 @@ function tInforme(g, al) {
     <h3>3. Convivencia</h3>
     <p class="small">${nConv.length ? nConv.map(x => `${CONV[x.k].ico} ${CONV[x.k].t}: <b>${x.v}</b>`).join(' · ') : 'Sin incidencias registradas en el trimestre.'}</p>
     <h3>4. Relación con las familias</h3>
-    <p class="small">${nCt.length ? nCt.map(x => `${CONTACTO[x.k]}: <b>${x.v}</b>`).join(' · ') : 'Sin contactos registrados.'} · Familias contactadas: <b>${al.length - sinFam.length} de ${al.length}</b>.${sinFam.length ? ` Sin contacto: ${sinFam.map(x => X.h(X.nombreAl(x.a))).join(', ')}.` : ''}</p>
+    <p class="small">${nCt.length ? nCt.map(x => `${CONTACTO[x.k]}: <b>${x.v}</b>`).join(' · ') : 'Sin contactos registrados.'} · Intentos sin éxito: <b>${cts.filter(c => !contactoReal(c)).length}</b> · Familias contactadas: <b>${al.length - sinFam.length} de ${al.length}</b>.${sinFam.length ? ` Sin contacto: ${sinFam.map(x => X.h(X.nombreAl(x.a))).join(', ')}.` : ''}</p>
     <h3>5. Detalle por alumno</h3>
     <div style="overflow-x:auto"><table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th>% asist.</th><th>Susp.</th><th>Media</th><th title="Incidencias en el trimestre">⚖️</th><th title="Reconocimientos positivos">⭐</th><th title="Contactos con la familia en el trimestre">👪</th><th class="izq">Alertas</th></tr></thead><tbody>
       ${filas.map(x => `<tr><td class="izq">${X.h(X.nombreAl(x.a))}</td>${celdaAsis(x.r)}<td class="${x.e?.suspensas >= 3 ? 'n-f' : ''}">${x.e?.suspensas ?? ''}</td><td class="${X.clsNota(x.e?.media)}">${X.fmt(x.e?.media)}</td><td class="${x.inc >= UMBRAL_AMON ? 'n-f' : ''}">${x.inc || ''}</td><td>${x.pos || ''}</td><td class="${x.real ? '' : 'n-f'}">${x.real || '0'}</td><td class="izq small">${x.r.alertas.map(X.h).join(', ')}</td></tr>`).join('')}
@@ -379,7 +383,8 @@ function vTutAlumno(id) {
   <div class="card"><div class="fila" style="flex-wrap:wrap;gap:6px">
     <button class="btn mini no" data-act="nuevoContacto" data-al="${id}">+ Contacto familia</button>
     <button class="btn mini sec no" data-act="nuevaConv" data-al="${id}">+ Amonestación / incidencia</button>
-    <button class="btn mini sec no" data-act="nuevaObs" data-al="${id}">+ Observación</button></div>
+    <button class="btn mini sec no" data-act="nuevaObs" data-al="${id}">+ Observación</button>
+    <button class="btn mini sec no" data-href="tutfam/${encodeURIComponent(id)}">👪 Registro con la familia</button></div>
     <p class="small" style="margin-top:8px">${textoAsis(r)} · nota media en mis materias ${r.nota != null ? `<b>${X.fmt(r.nota)}</b>` : '—'} · ${r.am} incidencias · ${r.cts.length} contactos con la familia
     ${r.alertas.length ? '<br>' + r.alertas.map(t => `<span class="chip alerta">${X.h(t)}</span>`).join(' ') : ''}</p></div>
   ${fichaNotasAlumno(a)}
@@ -591,6 +596,8 @@ const ACCIONES = {
     X.toast(`Acta importada: ${n} alumnos${nuevos ? ` (${nuevos} nuevos)` : ''} · ${datos.materias.length} materias.`, 5000); X.pintar();
   },
   filtroCt({ t }) { filtroContacto = t; X.pintar(); },
+  famModo({ m }) { famModo = m; X.pintar(); },
+  famPer({ p }) { famPer = p; X.pintar(); },
   trimInf({ n }) { trimInf = Number(n); X.pintar(); },
   irFamilias() { tabTut = 'familias'; location.hash = 'tutoria'; X.router(); },
   nuevoContacto({ al, tipo }) { return formContacto(tipo === 'reunion' ? { tipo, con: 'Familias del grupo', motivo: 'Seguimiento', inicia: 'tutor' } : tipo ? { tipo, alumno: al, canal: tipo === 'correo' ? 'Correo electrónico' : '' } : { alumno: al }); },
@@ -861,4 +868,82 @@ function tPlano(g, al) {
   ${hist.length > 1 || verPlano ? `<div class="card no-imprimir"><h2>📚 Historial de distribuciones</h2><ul class="lista">${hist.map((x, i) => `<li class="${(verPlano ? verPlano === x.id : i === 0) ? 'on' : ''}">
       <span class="small fecha-c">${X.fechaCorta(x.fecha)}</span><span class="nom enlace" data-act="verPlano" data-id="${i === 0 ? '' : x.id}">${X.h(x.motivo || '')}${i === 0 ? ' <span class="chip tutor">actual</span>' : ''}</span>
       ${i ? `<button class="icono no" data-act="borrarPlano" data-id="${x.id}" title="Borrar">🗑️</button>` : ''}</li>`).join('')}</ul></div>` : ''}`;
+}
+
+// ======================================================================
+// Informes de actuaciones con familias: contactos reales e intentos, del grupo y de cada alumno.
+// ======================================================================
+const UMBRAL_INTENTOS = 3;
+let famModo = 'lista', famPer = 'curso';
+const PERIODOS = () => ({ curso: { t: 'Todo el curso', ini: '0000', fin: '9999' }, ...Object.fromEntries(CAL.TRIM.map(t => [String(t.n), { t: `${t.n}.º trimestre`, ini: t.ini, fin: t.fin }])) });
+function estadoFamilia(id, cts = contactosDe(id)) {
+  const reales = cts.filter(contactoReal), intentos = cts.filter(c => !contactoReal(c));
+  const ultReal = reales[0]?.fecha || null;
+  const seguidos = intentos.filter(c => !ultReal || c.fecha > ultReal).length;   // intentos después del último contacto real
+  return { reales, intentos, ultReal, ultIntento: intentos[0]?.fecha || null, seguidos };
+}
+const sinExito = al => al.map(a => ({ a, e: estadoFamilia(a.id) })).filter(x => x.e.seguidos >= UMBRAL_INTENTOS);
+function avisoIntentos(al, conBoton = false) {
+  const xs = sinExito(al); if (!xs.length) return '';
+  return `<div class="aviso"><span>📵 ${xs.length === 1 ? 'Una familia acumula' : xs.length + ' familias acumulan'} ${UMBRAL_INTENTOS} o más intentos sin contacto real: ${xs.map(x => `<b class="enlace" data-href="tutfam/${encodeURIComponent(x.a.id)}">${X.h(X.nombreAl(x.a))}</b> (${x.e.seguidos})`).join(', ')}. Prueba otra vía (llamada, Stilus, carta certificada) y, si sigue sin respuesta, comunícalo a Jefatura de Estudios.</span>${conBoton ? '<button class="btn mini sec" data-act="irFamilias">Ver</button>' : ''}</div>`;
+}
+
+function informeFamilias(g, al) {
+  const P = PERIODOS(), p = P[famPer] || P.curso; famPer = P[famPer] ? famPer : 'curso';
+  const ids = new Set(al.map(a => a.id)), dentro = c => c.fecha >= p.ini && c.fecha <= p.fin;
+  const cts = M.all('tut_contactos', c => ids.has(c.alumno) && dentro(c));
+  const reales = cts.filter(contactoReal), intentos = cts.filter(c => !contactoReal(c));
+  const lotes = agrupar(cts.slice().sort(ordenCt)).filter(x => x.als.length > 1);
+  const filas = al.map(a => { const mios = cts.filter(c => c.alumno === a.id).sort(ordenCt); return { a, e: estadoFamilia(a.id, mios), n: Object.fromEntries(Object.keys(CONTACTO).map(k => [k, mios.filter(c => c.tipo === k && contactoReal(c)).length])) }; });
+  const contactadas = filas.filter(x => x.e.reales.length).length;
+  const porTipo = Object.keys(CONTACTO).map(k => ({ k, r: reales.filter(c => c.tipo === k).length, i: intentos.filter(c => c.tipo === k).length })).filter(x => x.r || x.i);
+  const porVia = ['Correo electrónico', 'Mensaje de Stilus', 'Educacyl / Teams'].map(v => ({ v, n: cts.filter(c => c.tipo === 'correo' && (c.canal || 'Correo electrónico') === v).length })).filter(x => x.n);
+  const meses = [...new Set(cts.map(c => c.fecha.slice(0, 7)))].sort();
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+  const nomMes = m => MES[Number(m.slice(5)) - 1] + ' ' + m.slice(2, 4);
+  const tabsP = `<div class="tabs mini no-imprimir">${Object.entries(P).map(([k, x]) => `<button class="${famPer === k ? 'on' : ''}" data-act="famPer" data-p="${k}">${x.t}</button>`).join('')}</div>`;
+  return tabsP + `<div class="card informe-tut"><h2>📊 Actuaciones con familias · ${X.h(g.nombre)} · ${p.t}</h2>
+    <p class="small muted">${al.length} alumnos · elaborado el ${X.fechaCorta(hoy())}. Contacto real = realizado. Intento = no contesta / no asiste, o pendiente de respuesta.</p>
+    <div class="rejilla kpis"><div><b>${reales.length}</b><span>contactos reales</span></div><div><b>${intentos.length}</b><span>intentos sin éxito</span></div>
+      <div><b>${contactadas} de ${al.length}</b><span>familias contactadas</span></div><div><b>${lotes.length}</b><span>actuaciones colectivas</span></div></div>
+    ${avisoIntentos(al)}
+    <div class="rejilla graf2">
+      <div><h3>Por tipo de contacto</h3>${porTipo.length ? G.barrasH({ items: porTipo.map(x => ({ label: (CONTACTO[x.k] || x.k).replace(/^\S+\s/, ''), v: x.r, tip: `${CONTACTO[x.k]}: ${x.r} reales y ${x.i} intentos` })), max: Math.max(4, ...porTipo.map(x => x.r)), dec: 0, titulo: 'Contactos reales por tipo' }) : '<p class="muted small">Sin contactos en el periodo.</p>'}
+        ${G.tablaDatos(['Tipo', 'Reales', 'Intentos'], porTipo.map(x => [CONTACTO[x.k] || x.k, x.r, x.i]))}
+        ${porVia.length ? `<p class="small">✉️ Correo / mensaje Stilus por vía: ${porVia.map(x => `${X.h(x.v)} <b>${x.n}</b>`).join(' · ')}</p>` : ''}</div>
+      <div><h3>Contactos reales por mes</h3>${meses.length ? G.barras({ cats: meses.map(m => ({ label: nomMes(m), v: reales.filter(c => c.fecha.startsWith(m)).length, tip: `${nomMes(m)}: ${reales.filter(c => c.fecha.startsWith(m)).length} reales · ${intentos.filter(c => c.fecha.startsWith(m)).length} intentos` })), titulo: 'Contactos reales por mes' }) : '<p class="muted small">Sin datos.</p>'}
+        ${G.tablaDatos(['Mes', 'Reales', 'Intentos'], meses.map(m => [nomMes(m), reales.filter(c => c.fecha.startsWith(m)).length, intentos.filter(c => c.fecha.startsWith(m)).length]))}</div>
+    </div>
+    ${lotes.length ? `<h3>Actuaciones colectivas</h3><ul class="small">${lotes.map(x => `<li>${X.fechaCorta(x.c.fecha)} · ${X.h(CONTACTO[x.c.tipo] || x.c.tipo)}${x.c.asunto ? ' · ' + X.h(x.c.asunto) : ''}: <b>${x.als.length} familias</b> (${x.als.filter(id => contactoReal(cts.find(c => c.lote === x.c.lote && c.alumno === id))).length} con contacto real)</li>`).join('')}</ul>` : ''}
+    <h3>Detalle por familia</h3>
+    <div style="overflow-x:auto"><table class="tabla"><thead><tr><th class="izq">Alumno/a</th>${Object.values(CONTACTO).map(t => `<th title="${X.h(t)}">${t.split(' ')[0]}</th>`).join('')}<th>Reales</th><th>Intentos</th><th>Último contacto</th><th>Último intento</th></tr></thead><tbody>
+      ${filas.map(x => `<tr class="enlace" data-href="tutfam/${encodeURIComponent(x.a.id)}"><td class="izq">${X.h(X.nombreAl(x.a))}</td>${Object.keys(CONTACTO).map(k => `<td>${x.n[k] || ''}</td>`).join('')}
+        <td class="${x.e.reales.length ? '' : 'n-f'}"><b>${x.e.reales.length}</b></td><td class="${x.e.seguidos >= UMBRAL_INTENTOS ? 'n-f' : ''}">${x.e.intentos.length || ''}</td>
+        <td class="small">${x.e.ultReal ? X.fechaCorta(x.e.ultReal) : '<span class="n-f">ninguno</span>'}</td><td class="small">${x.e.ultIntento ? X.fechaCorta(x.e.ultIntento) : ''}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="muted small">Los números por tipo son contactos reales. En rojo: familias sin contacto real, o con ${UMBRAL_INTENTOS} o más intentos seguidos sin éxito. Toca una fila para ver el registro de esa familia.</p>
+    <div class="firmas-inf"><div>Fdo.: El/la tutor/a</div></div></div>
+  <p class="muted small no-imprimir">Descárgalo con ⬇ PDF o ⬇ Excel.</p>`;
+}
+
+// Registro individual de actuaciones con una familia (imprimible para el expediente o Jefatura)
+function vTutFam(id) {
+  const a = M.get('alumnos', id); if (!a) return X.cabecera('Alumno no encontrado', '', '#tutoria');
+  const g = M.get('grupos', a.grupo), cts = contactosDe(id), e = estadoFamilia(id, cts);
+  const fam = (ficha(id).familia || []).map(p => `${X.h(p.nombre || '')}${p.parentesco ? ' (' + X.h(p.parentesco) + ')' : ''}`).join(', ');
+  const n = Object.keys(CONTACTO).map(k => ({ k, r: cts.filter(c => c.tipo === k && contactoReal(c)).length, i: cts.filter(c => c.tipo === k && !contactoReal(c)).length })).filter(x => x.r || x.i);
+  return X.cabecera(`👪 Actuaciones con la familia`, `<button class="btn mini sec" data-href="tutalumno/${encodeURIComponent(id)}">Ficha de tutoría</button>`, `#tutalumno/${encodeURIComponent(id)}`) + `
+  <div class="card informe-tut"><h2>Registro de actuaciones con la familia</h2>
+    <p class="small"><b>Alumno/a:</b> ${X.h(X.nombreAl(a))} · <b>Grupo:</b> ${X.h(g?.nombre || '')}${fam ? ` · <b>Familia:</b> ${fam}` : ''}<br><span class="muted">IES Zorrilla · elaborado el ${X.fechaCorta(hoy())}</span></p>
+    <div class="rejilla kpis"><div><b>${e.reales.length}</b><span>contactos reales</span></div><div><b>${e.intentos.length}</b><span>intentos sin éxito</span></div>
+      <div><b>${e.ultReal ? X.fechaCorta(e.ultReal) : '—'}</b><span>último contacto real</span></div><div><b>${e.seguidos}</b><span>intentos desde entonces</span></div></div>
+    ${e.seguidos >= UMBRAL_INTENTOS ? `<div class="aviso"><span>📵 ${e.seguidos} intentos seguidos sin contacto real. Prueba otra vía y, si sigue sin respuesta, comunícalo a Jefatura de Estudios.</span></div>` : ''}
+    ${n.length ? `<p class="small">${n.map(x => `${CONTACTO[x.k]}: <b>${x.r}</b>${x.i ? ` <span class="muted">(+${x.i} intentos)</span>` : ''}`).join(' · ')}</p>` : ''}
+    <div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Fecha</th><th class="izq">Tipo</th><th>Vía</th><th>Resultado</th><th class="izq">Motivo, resumen y acuerdos</th></tr></thead><tbody>
+      ${cts.length ? cts.map(c => `<tr class="${contactoReal(c) ? '' : 'apagado'}"><td class="small">${X.fechaCorta(c.fecha)}${c.hora ? ' · ' + X.h(c.hora) : ''}</td><td class="izq">${X.h(CONTACTO[c.tipo] || c.tipo)}${c.inicia === 'familia' ? ' <span class="chip">la pide la familia</span>' : ''}</td>
+        <td class="small">${X.h(c.canal || '')}</td><td class="small">${contactoReal(c) ? '✓ Realizado' : `✗ ${X.h(RESULTADO[c.resultado] || c.resultado)}`}</td>
+        <td class="izq small">${[c.motivo, c.asunto, c.resumen].filter(Boolean).map(X.h).join(' · ')}${c.acuerdos ? `<br><b>Acuerdos:</b> ${X.h(c.acuerdos)}` : ''}</td></tr>`).join('') : '<tr><td colspan="5" class="vacio">Sin actuaciones registradas.</td></tr>'}
+    </tbody></table></div>
+    <div class="firmas-inf"><div>Fdo.: El/la tutor/a</div></div></div>
+  <p class="muted small no-imprimir">Descárgalo con ⬇ PDF o ⬇ Excel.</p>`;
 }

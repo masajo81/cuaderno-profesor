@@ -13,7 +13,7 @@ const DIAS_CORREGIR = 7;              // una prueba sin corregir pasados 7 días
 
 export function instalar(ctx) {
   X = ctx;
-  return { VISTAS: { seguimiento: vSeguimiento }, SECCION: { seguimiento: 'hoy' }, ACCIONES, avisosHoy };
+  return { VISTAS: { seguimiento: vSeguimiento }, SECCION: { seguimiento: 'informes' }, ACCIONES, avisosHoy };
 }
 
 const hoy = () => M.iso(new Date());
@@ -160,16 +160,10 @@ function vSeguimiento() {
           return `<tr><td>${s.n}</td><td>${X.fechaCorta(s.lunes)}</td><td>${s.prevista ?? ''}</td><td>${s.real ?? ''}</td><td>${d == null ? '' : d < 0 ? `<span class="n-f">▼ ${-d} UD</span>` : d > 0 ? `▲ ${d} UD` : '='}</td></tr>`; }).join('')}
       </tbody></table></div></details>
       <p class="muted small">Prevista: la programación en orden con sus sesiones desde el ${X.fechaCorta(CAL.INICIO_LECTIVO)}, sin contar exámenes ni días no lectivos. Real: lo anotado en el diario. Aviso a partir de ${UMBRAL_SESIONES} sesiones de diferencia.</p></div>` : `<div class="card"><p class="muted">Sin programación cargada para ${X.h(sel.nombre)}.</p></div>`;
-    const resAct = CAL.TRIM.map(t => ({ t, h: M.get('historico', `res|${codDe(sel)}|${sel.id}|${X.cursoId()}|${t.n}`) }));
-    det += `<div class="card"><h2>🕰️ Histórico y comparación con el curso pasado</h2>
-      <table class="tabla"><thead><tr><th>Evaluación</th><th>Media ${X.cursoId()}</th><th>% aprobados</th><th>Media ${cmp.ant}</th><th>% aprobados</th></tr></thead><tbody>
-      ${resAct.map(({ t, h }) => { const a = cmp.res.find(r => r.ev === t.n);
-        return `<tr><td>${t.n}.ª</td><td class="${X.clsNota(h?.media)}">${h ? X.fmt(h.media) : ''}</td><td>${h ? Math.round(100 * h.aprobados / h.n) + ' %' : ''}</td><td class="${X.clsNota(a?.media)}">${a ? X.fmt(a.media) : ''}</td><td>${a ? Math.round(100 * a.aprobados / a.n) + ' %' : ''}</td></tr>`; }).join('')}
-      </tbody></table>
-      <p class="muted small">${cmp.res.length || cmp.s ? '' : `Aún no hay datos de ${cmp.ant}: la comparación empieza el próximo curso. `}Cada semana guardo la unidad en curso de cada materia y, al acabar cada evaluación, su media y el % de aprobados.</p></div>`;
+    det += `<p class="small">🕰️ Para ver este ritmo, las fechas de exámenes y los resultados frente a otros cursos: <button class="btn mini sec" data-act="infIr" data-v="cmp">Comparar cursos</button></p>`;
   }
   const nG = k => avisos.filter(a => a.g === k).length;
-  return X.cabecera('📈 Seguimiento', '', '#hoy') + `
+  return X.cabecera('📊 Informes · seguimiento del temario') + (X.tabsInf?.('seg') || '') + `
     <div class="card"><div class="fila"><h2>🔔 Avisos (${avisos.length})</h2><span class="small">${nG('ko') ? `<span class="chip alerta">⛔ ${nG('ko')}</span> ` : ''}${nG('warn') ? `<span class="chip">⚠️ ${nG('warn')}</span> ` : ''}${nG('info') ? `<span class="chip">ℹ️ ${nG('info')}</span>` : ''}</span></div>${lista}
       <p class="muted small">Reglas: retraso o adelanto de ${UMBRAL_SESIONES}+ sesiones, pruebas sin corregir tras ${DIAS_CORREGIR} días, criterios sin evaluar (desde el 2.º trimestre), notas que bajan ${String(UMBRAL_BAJADA).replace('.', ',')} puntos, suspensos en la evaluación en curso, asistencia bajo el 85 % y seguimientos de tutoría vencidos.</p></div>
     ${filtro}${det}`;

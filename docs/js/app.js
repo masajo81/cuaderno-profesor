@@ -16,7 +16,7 @@ import * as PAQ from './paquetes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.17.0 · Exportar por partes y comparar cursos';
+const VERSION = '0.18.0 · Informes de familias y reorganizacion';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -437,6 +437,12 @@ function vClases() {
     <p class="muted small">Cada clase es una materia con su grupo (o varios, como Arte D+E). El alumnado se edita en la clase › 👥 Alumnado. «+ Nueva clase» crea también el grupo y sus horas en el horario.</p>`;
 }
 
+// Diario agrupado por meses: el más reciente abierto, los demás plegados
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function porMes(ses, fila) {
+  const g = new Map(); for (const s of ses) { const k = s.fecha.slice(0, 7); if (!g.has(k)) g.set(k, []); g.get(k).push(s); }
+  return [...g.entries()].map(([k, xs], i) => `<details class="diario-mes" ${i === 0 ? 'open' : ''}><summary><b>${MESES[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}</b> <span class="muted small">· ${xs.length} ${xs.length === 1 ? 'sesión' : 'sesiones'}</span></summary>${xs.map(fila).join('')}</details>`).join('');
+}
 function vClase(id) {
   const cl = M.get('clases', id); if (!cl) return cabecera('Clase no encontrada', '', '#clases');
   const TABS = { diario: '📝 Diario', alumnado: '👥 Alumnado', resumen: '📊 Asistencia y actitud', ...(TABS_EXTRA_CLASE || {}) };
@@ -449,7 +455,7 @@ function vClase(id) {
   if (tabClase === 'diario') {
     const ses = sesionesDe(cl.id);
     cuerpo = `<div class="card"><div class="fila"><h2>Diario de clase</h2><button class="btn mini no" data-act="sesion" data-clase="${cl.id}" data-fecha="${M.iso(new Date())}" data-franja="">+ Anotar sesión</button></div>
-      ${ses.length ? ses.map(s => {
+      ${ses.length ? porMes(ses, s => {
         const t = s.tareaId ? M.get('tareas', s.tareaId) : null;
         return `<div class="diario-item">
         <div class="fila"><span class="fecha">${fechaCorta(s.fecha)}${s.franja ? ' · ' + (franjaInfo(s.franja)?.inicio || '') : ''}</span>
@@ -460,7 +466,7 @@ function vClase(id) {
         ${t ? `<div><b>📌 Tarea</b> (para el ${fechaCorta(t.entrega)}): ${br(t.texto)}</div>` : ''}
         ${s.obs ? `<div class="muted"><b>Observaciones:</b> ${br(s.obs)}</div>` : ''}
         ${s.asis ? `<div class="muted small">🙋 ${resumenAsis(s, al)}</div>` : ''}
-      </div>`; }).join('') : '<div class="vacio">Todavía no hay sesiones anotadas.</div>'}</div>`;
+      </div>`; }) : '<div class="vacio">Todavía no hay sesiones anotadas.</div>'}</div>`;
   } else if (tabClase === 'alumnado') {
     cuerpo = `<div class="card"><div class="fila"><h2>Alumnado (${al.length})</h2>${cl.grupos.map(g => `<button class="btn mini sec no" data-href="grupo/${encodeURIComponent(g)}">Editar ${h(M.get('grupos', g)?.nombre)}</button>`).join('')}</div>
       ${al.length ? `<ul class="lista">${al.map((a, i) => `<li class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><span class="num">${i + 1}</span><span class="nom">${gTag(a, varios)}${h(nombreAl(a))}</span>${a.neae ? '<span class="chip tutor">NEAE</span>' : ''}<span class="muted">›</span></li>`).join('')}</ul>` : '<div class="vacio">Sin alumnado. Añádelo desde el grupo.</div>'}</div>`;
@@ -849,7 +855,7 @@ function vAlumno(id) {
   return cabecera(h(nombreAl(a)), `<button class="btn mini sec" data-act="alumno" data-grupo="${a.grupo}" data-id="${a.id}">✏️ Editar</button><button class="btn mini sec" data-act="faltasVariosDias" data-al="${a.id}" title="Poner falta, retraso o justificada en todas sus clases de un periodo">📅 Faltas de varios días</button>`, `#grupo/${encodeURIComponent(a.grupo)}`) + `
     <div class="card"><div class="fila" style="flex-wrap:wrap"><span><b>${h(g?.nombre)}</b> ${g?.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''} ${a.neae ? '<span class="chip tutor">NEAE</span>' : ''} ${a.noAcude ? '<span class="chip alerta">🚫 No acude</span>' : ''} ${a.ficticio ? '<span class="chip ficticio">ficticio</span>' : ''}</span></div>
       ${a.obs ? `<p class="small">${br(a.obs)}</p>` : ''}</div>
-    ${FICHA_EXTRA.map(fn => fn(a)).join('')}
+    ${fichaPiezas(a)}
     <div class="card" style="overflow-x:auto"><h2>Asistencia y actitud por materia</h2>
       <table class="tabla"><thead><tr><th>Materia</th><th>F</th><th>R</th><th>J</th><th>👍</th><th>👎</th><th>📕</th><th>🎒</th></tr></thead><tbody>
       ${cls.map(cl => { const st = statsAlumno(a.id, cl.id); return `<tr><td><span class="punto" style="background:${colorClase(cl)}"></span>${h(M.get('materias', cl.materia)?.nombre)}</td><td class="${st.F ? 'n-f' : ''}">${st.F}</td><td>${st.R}</td><td>${st.J}</td><td>${st['+']}</td><td class="${st['-'] ? 'n-f' : ''}">${st['-']}</td><td>${st.T}</td><td>${st.M}</td></tr>`; }).join('')}
@@ -861,6 +867,15 @@ function vAlumno(id) {
 }
 // Las fases siguientes (notas, tutoría) añaden bloques a la ficha aquí.
 const FICHA_EXTRA = [fichaNotas];
+fichaNotas.pestana = '📝 Notas';
+// Notas, criterios y evolución van juntos en una tarjeta con pestañas; lo demás (tutoría) va aparte
+let tabFicha = '';
+function fichaPiezas(a) {
+  const ps = FICHA_EXTRA.map(fn => ({ t: fn.pestana, html: fn(a) })).filter(x => x.html), con = ps.filter(x => x.t);
+  if (!con.find(x => x.t === tabFicha)) tabFicha = con[0]?.t || '';
+  const tabs = con.length > 1 ? `<div class="tabs no-imprimir">${con.map(x => `<button class="${x.t === tabFicha ? 'on' : ''}" data-act="tabFicha" data-t="${h(x.t)}">${x.t}</button>`).join('')}</div>` : '';
+  return tabs + (con.find(x => x.t === tabFicha)?.html || '') + ps.filter(x => !x.t).map(x => x.html).join('');
+}
 let paqTarjeta = () => '';   // la pone paquetes.js
 
 // ======================================================================
@@ -954,7 +969,8 @@ function vAjustes() {
       </div>
       <p class="muted small">Traer: abre <b>datos › cuaderno.txt</b>. Enviar: elige OneDrive y guárdalo en <b>datos</b>.</p>
     </div>`;
-  return cabecera('Ajustes') + (ST.esPC ? pc : movil) + `
+  return cabecera('Ajustes') + '<h2 class="sec-aj">💾 Guardado y móvil</h2>' + (ST.esPC ? pc : movil) + `
+    <h2 class="sec-aj">🗓️ Este curso: horario, programaciones e importar</h2>
     <div class="card"><h2>🗓️ Curso y horario</h2>
       <label class="campo">Curso escolar activo</label>
       <select data-act="cambiarCurso" id="sel-curso">${cursos.sort().reverse().map(c => `<option ${c === cursoId ? 'selected' : ''}>${h(c)}</option>`).join('')}</select>
@@ -976,6 +992,7 @@ function vAjustes() {
       <button class="btn mini no" data-act="importarExcel">📥 Importar mis Excel</button>
       <p class="muted small">Se procesan solo en este dispositivo.</p>
     </div>
+    <h2 class="sec-aj">🧰 Recursos para cualquier curso</h2>
     <div class="card"><h2>📐 Rúbricas</h2>
       <ul class="lista">${EV.rubricas().map(R => `<li class="${R.fija ? '' : 'enlace'}" ${R.fija ? '' : `data-act="editarRubrica" data-id="${R.id}"`}><span class="nom">${h(R.nombre)}</span><span class="muted small">${R.criterios.length} criterios · niveles 1-${R.niveles}</span>${R.fija ? '<span class="chip">fija</span>' : '<span class="muted">✏️</span>'}</li>`).join('')}</ul>
       <div class="fila" style="flex-wrap:wrap"><button class="btn mini no" data-act="nuevaRubrica">+ Nueva rúbrica</button>
@@ -984,13 +1001,14 @@ function vAjustes() {
       <p class="muted small">Para trabajos, proyectos y situaciones de aprendizaje. Al crear una prueba, elige su rúbrica.</p>
     </div>
     ${paqTarjeta()}
-    <div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
+    ${M.all('alumnos', a => a.ficticio).length || M.all('sesiones', s => s.sim).length ? `<div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
       <p class="small">Rellena el diario desde el ${fechaCorta(CAL.INICIO_LECTIVO)} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema y la SA «¿Quién manda aquí?» (3 sesiones, 23-27/11, antes de las elecciones del 29/11); en 1.º Bach, examen cada dos temas; en Arte, tres exámenes (Románico y Gótico, el jueves 17/12). Cada sesión trae una actividad 💡 propuesta para revisar.</p>
       ${M.all('sesiones', s => s.sim).length ? `<p class="small">✅ Simulación activa: ${M.all('sesiones', s => s.sim).length} sesiones.</p>` : ''}
       <div class="fila" style="flex-wrap:wrap"><button class="btn mini no" data-act="simular">🧪 ${M.all('sesiones', s => s.sim).length ? 'Rehacer' : 'Hacer'} simulación</button>
       ${M.all('sesiones', s => s.sim).length ? '<button class="btn mini peligro no" data-act="borrarSim">Borrar simulación</button>' : ''}</div>
       <p class="muted small">Tus anotaciones reales no se tocan. Supone no lectivos el 12/10, 2/11, 7/12 y 8/12.</p>
-    </div>
+    </div>` : ''}
+    <h2 class="sec-aj">🔐 Seguridad y datos</h2>
     <div class="card"><h2>🔐 Seguridad</h2>
       <label class="campo">Bloquear tras</label>
       <select id="sel-bloqueo">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === ajustes.bloqueoMin ? 'selected' : ''}>${m} minutos sin uso</option>`).join('')}</select>
@@ -1076,6 +1094,7 @@ const ACCIONES = {
       if (l.size) s.marcas[ds.al] = [...l]; else delete s.marcas[ds.al];
     });
   },
+  tabFicha({ t }) { tabFicha = t; pintar(); },
   todosPresentes(ds) { guardarSesionLista(ds, s => { s.asis = {}; }); toast('Todos presentes.'); },
   selLista() { selLista = !selLista; pintar(); },
   selTodos({ v }) { document.querySelectorAll('.sel-al').forEach(c => { c.checked = v === '1'; }); },
@@ -1500,21 +1519,21 @@ function aplicarHorario(cfg) {
   const S = STI.instalar({ CONV: TUT.CONV, h, cabecera, fechaCorta, toast, pintar, elegirArchivo, alumnosDe, nombreAl, gruposCurso, curso });
   Object.assign(VISTAS, S.VISTAS); Object.assign(SECCION, S.SECCION); Object.assign(ACCIONES, S.ACCIONES);
   const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fichaStilus: S.fichaAlumno, resumenStilus: S.resumenStilus, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
-  const K = CAL.instalar({ h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
+  const K = CAL.instalar({ tabsInf: v => INF.tabsInformes(v), h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
   Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
   S.conectar({ importarActa: T.ACCIONES.importarActa });
   const RE = REU.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, curso });
   Object.assign(VISTAS, RE.VISTAS); Object.assign(SECCION, RE.SECCION); Object.assign(ACCIONES, RE.ACCIONES); AVISOS_HOY.push(RE.avisosHoy);
   if (T.avisosHoy) AVISOS_HOY.push(T.avisosHoy);
-  const SG = SEG.instalar({ h, cabecera, fechaCorta, clasesCurso, alumnosClase, statsAlumno, cursoId: () => cursoId, nombreAl, fmt, clsNota, gruposCurso, alumnosDe, pintar });
+  const SG = SEG.instalar({ tabsInf: v => INF.tabsInformes(v), h, cabecera, fechaCorta, clasesCurso, alumnosClase, statsAlumno, cursoId: () => cursoId, nombreAl, fmt, clsNota, gruposCurso, alumnosDe, pintar });
   Object.assign(VISTAS, SG.VISTAS); Object.assign(SECCION, SG.SECCION); Object.assign(ACCIONES, SG.ACCIONES); AVISOS_HOY.unshift(SG.avisosHoy);
   const IN = INF.instalar({ cursoId: () => cursoId, h, cabecera, fechaCorta, clasesCurso, alumnosClase, clasesDeAlumno, nombreAl, fmt, gruposCurso, alumnosDe, pintar });
-  Object.assign(VISTAS, IN.VISTAS); Object.assign(ACCIONES, IN.ACCIONES); FICHA_EXTRA.push(IN.FICHA);
+  Object.assign(VISTAS, IN.VISTAS); Object.assign(ACCIONES, IN.ACCIONES); IN.FICHA.pestana = '📈 Evolución'; FICHA_EXTRA.push(IN.FICHA);
   const PQ = PAQ.instalar({ h, modal, botonesModal, toast, pintar, elegirArchivo, cursoId: () => cursoId });
   Object.assign(ACCIONES, PQ.ACCIONES); paqTarjeta = PQ.tarjeta;
   const P = COMP.instalar({ h, fmt, clsNota, gTag, nombreAl, alumnosVista, verColores: cl => cl.grupos.length > 1 && !grupoSel[cl.id], clasesDeAlumno, colorClase, pintar });
-  Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); FICHA_EXTRA.splice(1, 0, P.FICHA);
+  Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); P.FICHA.pestana = '🧩 Criterios y competencias'; FICHA_EXTRA.splice(1, 0, P.FICHA);
 }
 
 // ======================================================================

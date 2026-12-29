@@ -28,7 +28,7 @@ const FINALES = { HART: { 11: { sesiones: 7 }, 16: { sesiones: 4 }, 17: { sesion
 
 export function instalar(ctx) {
   X = ctx;
-  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'horario' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); } } };
+  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'informes' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); } } };
 }
 
 const sumar = (f, d) => { const x = M.deIso(f); x.setDate(x.getDate() + d); return M.iso(x); };
@@ -182,7 +182,7 @@ function vCurso() {
     ${P.avisos.length ? `<div class="aviso"><span>${P.avisos.map(a => '⚠️ ' + X.h(a.t)).join('<br>')}</span></div>` : '<p class="small">✅ Al ritmo actual, la programación cabe en cada trimestre.</p>'}
     ${P.propuestas.length ? `<p class="small"><b>Posibles cambios:</b></p><ul class="small">${P.propuestas.map(t => `<li>${X.h(t)}</li>`).join('')}</ul>` : ''}</div>`).join('');
   const filtro = `<div class="tabs mini no-imprimir">${[['', 'Todas'], ...X.clasesCurso().map(c => [c.id, c.corto || c.nombre])].map(([id, t]) => `<button class="${claseCal === id ? 'on' : ''}" data-act="calClase" data-c="${id}">${X.h(t)}</button>`).join('')}</div>`;
-  return X.cabecera('🗓️ Calendario del curso', '', '#horario') + filtro + `
+  return X.cabecera('📊 Informes · calendario del curso') + (X.tabsInf?.('cal') || '') + filtro + `
     <div class="card"><div class="cal-marco"><table class="cal"><thead>${cabMes}${cabTri}</thead><tbody>${filas}</tbody></table></div>${leyenda}
       <p class="muted small">Hasta hoy: lo anotado en el diario (incluida la simulación). Desde mañana: las unidades pendientes en el orden de la programación, con las sesiones que indica (* = estimadas) y un examen cada ${Object.entries(EXAMEN_CADA).map(([k, v]) => `${v} UD en ${k}`).join(', ')}.
       Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Clases del ${X.fechaCorta(INICIO_LECTIVO)} al ${X.fechaCorta(FIN_LECTIVO.ESO)} (1.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH1)}, 2.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH2)}). No lectivos (Orden EDU/478/2026 y fiesta local): ${NO_LECTIVOS.map(x => x[1] + ' ' + X.fechaCorta(x[0]) + (x[2] ? '–' + X.fechaCorta(x[2]) : '')).join(', ')}.</p></div>

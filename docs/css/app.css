@@ -417,3 +417,10 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .hcel.ocup { background: #e2e5ea; color: #777; cursor: default; }
 .hcel.ocup input { display: none; }
 .hcel small { font-size: .62rem; line-height: 1.1; }
+/* Diario por meses */
+.diario-mes { border-top: 1px solid #e6e6e6; padding: 6px 0; }
+.diario-mes > summary { cursor: pointer; padding: 6px 0; font-size: 1rem; }
+.diario-mes > summary b { text-transform: capitalize; }
+.diario-mes[open] > summary { margin-bottom: 4px; }
+@media print { .diario-mes:not([open]) > *:not(summary) { display: block; } }
+.sec-aj { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: #666; margin: 22px 4px 6px; }
