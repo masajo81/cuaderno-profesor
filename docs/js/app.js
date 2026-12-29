@@ -17,8 +17,9 @@ import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 import * as EXP from './expediente.js';
 import * as DOC from './docente.js';
+import { AYUDA, ATAJOS } from './ayuda.js';
 
-const VERSION = '0.22.0 · Practica docente, pendientes y buscador';
+const VERSION = '0.22.1 · Guia rapida';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -214,11 +215,12 @@ function pintarEstado() {
 ST.onEstado(pintarEstado);
 M.onChange(() => { ST.programarGuardado(); });
 
+const vistaActual = () => (location.hash.slice(1) || 'hoy').split('/')[0];
 const cabecera = (titulo, extra = '', atras = '') => `
   <div class="cabecera">
     ${atras ? `<a class="icono" href="${atras}" title="Volver">←</a>` : '<img class="logo-cab" src="img/logo-ms.png" alt="">'}
     <h1>${titulo}</h1>
-    <div class="der">${extra}<button class="btn mini sec no-imprimir descarga" data-act="imprimir" title="Descargar en PDF (destino «Guardar como PDF») o imprimir">⬇ PDF</button><button class="btn mini sec no-imprimir descarga" data-act="excel" title="Descargar las tablas de esta pantalla en Excel (.xlsx)">⬇ Excel</button><button id="estado"></button></div>
+    <div class="der">${extra}${AYUDA[vistaActual()] ? `<button class="btn mini sec no-imprimir ayuda" data-act="ayuda" title="Guía rápida de esta pantalla">?</button>` : ""}<button class="btn mini sec no-imprimir descarga" data-act="imprimir" title="Descargar en PDF (destino «Guardar como PDF») o imprimir">⬇ PDF</button><button class="btn mini sec no-imprimir descarga" data-act="excel" title="Descargar las tablas de esta pantalla en Excel (.xlsx)">⬇ Excel</button><button id="estado"></button></div>
   </div>`;
 
 // Imprimir o guardar como PDF cualquier pantalla (en el diálogo: destino «Guardar como PDF»).
@@ -1109,6 +1111,7 @@ async function prepararImportacion(files, claseDefecto) {
 // Acciones
 // ======================================================================
 const ACCIONES = {
+  ayuda() { const v = vistaActual(), t = document.querySelector('#vista h1')?.innerText || ''; modal(`<h2>❓ ${h(t)}</h2><ul class="guia">${AYUDA[v].map(x => `<li>${h(x)}</li>`).join('')}</ul><p class="small muted">Atajos: ${ATAJOS.map(h).join(' · ')}. En cada pantalla: ⬇ PDF para descargar o imprimir.</p><div class="acciones"><button class="btn" value="ok">Entendido</button></div>`); },
   async dia({ d }) {
     if (d === '0') fechaVista = new Date();
     else { const paso = Number(d); do { fechaVista = new Date(fechaVista.getFullYear(), fechaVista.getMonth(), fechaVista.getDate() + paso); } while ([0, 6].includes(fechaVista.getDay())); }

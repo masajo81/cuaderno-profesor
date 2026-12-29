@@ -446,3 +446,4 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .buscar.solo-movil .buscar-in { background: #fff; color: #222; border-color: #ccc; }
 .buscar.solo-movil .buscar-in::placeholder { color: #888; }
 @media (max-width: 760px) { #nav .buscar { display: none; } .buscar.solo-movil { display: block; margin: 0 0 10px; } }
+.guia { padding-left: 20px; line-height: 1.55; } .guia li { margin: 4px 0; } .btn.ayuda { font-weight: 700; min-width: 30px; }
