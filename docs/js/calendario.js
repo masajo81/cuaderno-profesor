@@ -217,7 +217,7 @@ function vCurso() {
   const filtro = `<div class="tabs mini no-imprimir">${[['', 'Todas'], ...X.clasesCurso().map(c => [c.id, c.corto || c.nombre])].map(([id, t]) => `<button class="${claseCal === id ? 'on' : ''}" data-act="calClase" data-c="${id}">${X.h(t)}</button>`).join('')}</div>`;
   return X.cabecera('📊 Informes · calendario del curso') + (X.tabsInf?.('cal') || '') + filtro + `
     <div class="card"><div class="cal-marco"><table class="cal"><thead>${cabMes}${cabTri}</thead><tbody>${filas}</tbody></table></div>${leyenda}
-      <p class="muted small">Hasta hoy: lo anotado en el diario (incluida la simulación). Desde mañana: las unidades pendientes en el orden de la programación, con las sesiones que indica (* = estimadas) y un examen cada ${Object.entries(EXAMEN_CADA).map(([k, v]) => `${v} UD en ${k}`).join(', ')}.
+      <p class="muted small">Hasta hoy: lo anotado en el diario. Desde mañana: las unidades pendientes en el orden de la programación, con las sesiones que indica (* = estimadas) y un examen cada ${Object.entries(EXAMEN_CADA).map(([k, v]) => `${v} UD en ${k}`).join(', ')}.
       Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Clases del ${X.fechaCorta(INICIO_LECTIVO)} al ${X.fechaCorta(FIN_LECTIVO.ESO)} (1.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH1)}, 2.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH2)}). ${PROVISIONAL ? '<b>⚠️ Calendario provisional: revísalo en Ajustes.</b> ' : ''}No lectivos (${X.h(FUENTE)}): ${NO_LECTIVOS.map(x => x[1] + ' ' + X.fechaCorta(x[0]) + (x[2] ? '–' + X.fechaCorta(x[2]) : '')).join(', ')}.</p></div>
     ${detalle}`;
 }

@@ -5,7 +5,6 @@ import { importarHorario, alumnadoFicticio } from './horario.js';
 import { kvGet, kvSet } from './db.js';
 import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
-import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
 import * as EX from './excel.js';

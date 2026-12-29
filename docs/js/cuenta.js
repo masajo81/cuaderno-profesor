@@ -120,13 +120,6 @@ export function vAjustes() {
       <p class="muted small">Para trabajos, proyectos y situaciones de aprendizaje. Al crear una prueba, elige su rúbrica.</p>
     </div>
     ${TARJ.paq()}
-    ${M.all('alumnos', a => a.ficticio).length || M.all('sesiones', s => s.sim).length ? `<div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
-      <p class="small">Rellena el diario desde el ${fechaCorta(CAL.INICIO_LECTIVO)} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema y la SA «¿Quién manda aquí?» (3 sesiones, 23-27/11, antes de las elecciones del 29/11); en 1.º Bach, examen cada dos temas; en Arte, tres exámenes (Románico y Gótico, el jueves 17/12). Cada sesión trae una actividad 💡 propuesta para revisar.</p>
-      ${M.all('sesiones', s => s.sim).length ? `<p class="small">✅ Simulación activa: ${M.all('sesiones', s => s.sim).length} sesiones.</p>` : ''}
-      <div class="fila" style="flex-wrap:wrap"><button class="btn mini no" data-act="simular">🧪 ${M.all('sesiones', s => s.sim).length ? 'Rehacer' : 'Hacer'} simulación</button>
-      ${M.all('sesiones', s => s.sim).length ? '<button class="btn mini peligro no" data-act="borrarSim">Borrar simulación</button>' : ''}</div>
-      <p class="muted small">Tus anotaciones reales no se tocan. Supone no lectivos el 12/10, 2/11, 7/12 y 8/12.</p>
-    </div>` : ''}
     <h2 class="sec-aj">🔐 Seguridad y datos</h2>
     ${TARJ.priv()}
     <div class="card"><h2>🔑 Clave de recuperación</h2>

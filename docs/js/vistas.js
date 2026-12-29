@@ -5,7 +5,6 @@ import * as ST from './storage.js';
 import { importarHorario, alumnadoFicticio } from './horario.js';
 import * as CU from './curriculo.js';
 import * as EV from './evaluacion.js';
-import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
 import * as EX from './excel.js';
@@ -613,13 +612,6 @@ export const ACC_VISTAS = {
     M.tocar(); toast(cl ? 'Clase guardada.' : 'Clase creada. Añade el alumnado en 👥 Alumnado.', 4000);
     location.hash = 'clase/' + encodeURIComponent(cid); router();
   },
-
-  simular() {
-    if (!M.all('curriculo', x => x.curso === cursoId).length && !confirm('No hay programaciones cargadas: las unidades saldrán sin título. ¿Seguir?')) return;
-    const r = SIM.simular(cursoId, M.iso(new Date()));
-    toast('Simulación hecha: ' + r.map(x => `${x.clase} ${x.sesiones}`).join(' · '), 6000); pintar();
-  },
-  borrarSim() { if (!confirm('¿Borrar todas las sesiones simuladas?')) return; SIM.borrarSimulacion(); toast('Simulación borrada.'); pintar(); },
 
   imprimir() { imprimir(); },
   excel() { const t = ($('#vista h1')?.innerText || 'Cuaderno').trim() + ' · ' + M.iso(new Date()); const n = EX.exportarVista($('#vista'), t); toast(n ? `📊 Excel descargado (${n} ${n === 1 ? 'hoja' : 'hojas'}).` : 'Esta pantalla no tiene tablas: usa ⬇ PDF.'); },
