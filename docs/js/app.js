@@ -16,8 +16,9 @@ import * as PAQ from './paquetes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 import * as EXP from './expediente.js';
+import * as DOC from './docente.js';
 
-const VERSION = '0.21.2 · Porcentajes opcionales en informe y dossier';
+const VERSION = '0.22.0 · Practica docente, pendientes y buscador';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -250,6 +251,37 @@ function pintar() {
 function router() { pintar(); window.scrollTo(0, 0); }
 addEventListener('hashchange', router);
 
+// ---------- Buscador rápido de alumnos (menú lateral; en el móvil, arriba de Hoy). Tecla «/» para buscar ----------
+const cajaBuscar = (extra = '') => `<div class="buscar no-imprimir ${extra}"><input type="search" class="buscar-in" placeholder="🔎 Buscar alumno…" autocomplete="off" aria-label="Buscar alumno"><div class="buscar-res hidden"></div></div>`;
+function resultadosBuscar(q) {
+  const t = EV.sinTildes(q); if (t.length < 2) return [];
+  const gs = new Map(gruposCurso().map(g => [g.id, g])), pals = t.split(' ');
+  return M.all('alumnos', a => gs.has(a.grupo)).filter(a => { const n = EV.sinTildes(`${a.nombre} ${a.apellidos}`); return pals.every(p => n.includes(p)); })
+    .sort((a, b) => nombreAl(a).localeCompare(nombreAl(b), 'es')).slice(0, 8).map(a => ({ a, g: gs.get(a.grupo) }));
+}
+function pintarBuscar(inp) {
+  const box = inp.nextElementSibling, rs = resultadosBuscar(inp.value);
+  box.classList.toggle('hidden', EV.sinTildes(inp.value).length < 2);
+  box.innerHTML = rs.length ? rs.map(x => `<div class="buscar-fila"><button type="button" class="buscar-it" data-ir="alumno/${encodeURIComponent(x.a.id)}">${h(nombreAl(x.a))}<small>${h(x.g.nombre)}${x.a.neae ? ' · NEAE' : ''}</small></button>${x.g.tutoria ? `<button type="button" class="buscar-tut" data-ir="tutalumno/${encodeURIComponent(x.a.id)}" title="Ficha de tutoría">🎓</button>` : ''}</div>`).join('')
+    : '<div class="buscar-vacio">Sin resultados</div>';
+}
+const cerrarBuscar = () => document.querySelectorAll('.buscar').forEach(b => { b.querySelector('.buscar-in').value = ''; b.querySelector('.buscar-res').classList.add('hidden'); });
+document.addEventListener('input', e => { if (e.target.classList?.contains('buscar-in')) pintarBuscar(e.target); });
+document.addEventListener('click', e => {
+  const ir = e.target.closest?.('.buscar [data-ir]'); if (ir) { location.hash = ir.dataset.ir; cerrarBuscar(); return; }
+  if (!e.target.closest?.('.buscar')) document.querySelectorAll('.buscar-res').forEach(r => r.classList.add('hidden'));
+});
+document.addEventListener('keydown', e => {
+  if (e.target.classList?.contains('buscar-in')) {
+    if (e.key === 'Enter') { const p = e.target.nextElementSibling.querySelector('[data-ir]'); if (p) { location.hash = p.dataset.ir; cerrarBuscar(); e.target.blur(); } }
+    if (e.key === 'Escape') { cerrarBuscar(); e.target.blur(); }
+    return;
+  }
+  if (e.key === '/' && !e.target.closest?.('input, textarea, select, [contenteditable]') && C.unlocked()) {
+    const inp = [...document.querySelectorAll('.buscar-in')].find(i => i.offsetParent); if (inp) { e.preventDefault(); inp.focus(); }
+  }
+});
+
 // Acciones por delegación (data-act)
 $('#vista').addEventListener('click', async e => {
   const b = e.target.closest('[data-act], #estado, [data-href]');
@@ -361,7 +393,7 @@ function vHoy() {
   const nav = `<div class="dia-nav"><button class="icono" data-act="dia" data-d="-1" title="Día anterior">◀</button>
     ${esHoy ? '' : '<button class="btn mini sec" data-act="dia" data-d="0">Hoy</button>'}
     <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
-  let html = cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a><a class="btn mini sec no-imprimir" href="#seguimiento" title="Programado frente a real, avisos e histórico">📈 Seguimiento</a>`) + avisos() + AVISOS_HOY.map(fn => { try { return fn(f) || ''; } catch (e) { return ''; } }).join('');
+  let html = cajaBuscar('solo-movil') + cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a><a class="btn mini sec no-imprimir" href="#seguimiento" title="Programado frente a real, avisos e histórico">📈 Seguimiento</a>`) + avisos() + AVISOS_HOY.map(fn => { try { return fn(f) || ''; } catch (e) { return ''; } }).join('');
   const nlHoy = CAL.noLectivo(f);
   if (nlHoy && entradas.length) return html + `<div class="card vacio">🎉 Día no lectivo: <b>${h(nlHoy)}</b>.<br><span class="muted small">Calendario escolar de Castilla y León 2026-27.</span><br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día ▶</button></div>`;
   if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;
@@ -435,7 +467,7 @@ function vClases() {
   }).join('')}${sueltos.map(g => `<div class="card clase-card" data-href="grupo/${encodeURIComponent(g.id)}">
       <h3>${h(g.nombre)} ${g.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''}</h3>
       <div class="muted small">Grupo sin clase tuya</div><div class="small" style="margin-top:10px">👥 ${alumnosDe(g.id).length} alumnos</div></div>`).join('')}</div>
-    <p class="muted small">Cada clase es una materia con su grupo (o varios, como Arte D+E). El alumnado se edita en la clase › 👥 Alumnado. «+ Nueva clase» crea también el grupo y sus horas en el horario.</p>`;
+    <p class="muted small">Cada clase es una materia con su grupo (o varios, como Arte D+E). El alumnado se edita en la clase › 👥 Alumnado. «+ Nueva clase» crea también el grupo y sus horas en el horario.</p>` + pendTarjeta();
 }
 
 // Diario agrupado por meses: el más reciente abierto, los demás plegados
@@ -878,6 +910,7 @@ function fichaPiezas(a) {
   return tabs + (con.find(x => x.t === tabFicha)?.html || '') + ps.filter(x => !x.t).map(x => x.html).join('');
 }
 let paqTarjeta = () => '';   // la pone paquetes.js
+let pendTarjeta = () => '';  // la pone docente.js
 
 // ======================================================================
 // Vista: GRUPOS
@@ -1537,6 +1570,8 @@ function aplicarHorario(cfg) {
   Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); P.FICHA.pestana = '🧩 Criterios y competencias'; FICHA_EXTRA.splice(1, 0, P.FICHA);
   const XP = EXP.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, toast, pintar, nombreAl, fmt, clsNota, clasesDeAlumno, alumnosClase, statsAlumno, curso });
   Object.assign(VISTAS, XP.VISTAS); Object.assign(SECCION, XP.SECCION); Object.assign(ACCIONES, XP.ACCIONES); FICHA_EXTRA.push(XP.FICHA);
+  const DC = DOC.instalar({ tabsInf: v => INF.tabsInformes(v), h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, nombreAl, fmt, clsNota, clasesCurso, alumnosClase, gruposCurso, alumnosDe, curso });
+  Object.assign(VISTAS, DC.VISTAS); Object.assign(SECCION, DC.SECCION); Object.assign(ACCIONES, DC.ACCIONES); FICHA_EXTRA.push(DC.FICHA); AVISOS_HOY.push(DC.avisosHoy); pendTarjeta = DC.tarjetaClases;
 }
 
 // ======================================================================

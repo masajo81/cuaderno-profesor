@@ -23,7 +23,7 @@ function resumenClase(cl, ev) {
 }
 const nombreCl = cl => cl.corto || cl.nombre;
 
-export const tabsInformes = act => `<div class="tabs no-imprimir">${[['res', '📊 Resultados'], ['seg', '📈 Seguimiento del temario'], ['cal', '🗓️ Calendario del curso'], ['cmp', '📅 Comparar cursos']].map(([k, t]) => `<button class="${act === k ? 'on' : ''}" data-act="infIr" data-v="${k}">${t}</button>`).join('')}</div>`;
+export const tabsInformes = act => `<div class="tabs no-imprimir">${[['res', '📊 Resultados'], ['seg', '📈 Seguimiento del temario'], ['cal', '🗓️ Calendario del curso'], ['cmp', '📅 Comparar cursos'], ['doc', '🪞 Práctica docente']].map(([k, t]) => `<button class="${act === k ? 'on' : ''}" data-act="infIr" data-v="${k}">${t}</button>`).join('')}</div>`;
 const tabsInf = () => tabsInformes(vistaInf);
 function vInformes() {
   if (vistaInf === "cmp") return X.cabecera("📊 Informes · comparar cursos") + tabsInf() + vComparar();
@@ -208,7 +208,7 @@ function vComparar() {
 }
 Object.assign(ACCIONES, {
   infVista({ v }) { vistaInf = v; X.pintar(); },
-  infIr({ v }) { if (v === 'seg') location.hash = 'seguimiento'; else if (v === 'cal') location.hash = 'curso'; else { vistaInf = v; if (location.hash === '#informes') X.pintar(); else location.hash = 'informes'; } },
+  infIr({ v }) { if (v === 'seg') location.hash = 'seguimiento'; else if (v === 'cal') location.hash = 'curso'; else if (v === 'doc') location.hash = 'practica'; else { vistaInf = v; if (location.hash === '#informes') X.pintar(); else location.hash = 'informes'; } },
   cmpGrupo({ g }) { cmpGrupo = g; X.pintar(); }
 });
 document.addEventListener('change', e => { if (e.target.matches?.('[data-cmp="mat"]')) { cmpMat = e.target.value; cmpGrupo = ''; X.pintar(); } });
