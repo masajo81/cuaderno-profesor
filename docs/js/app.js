@@ -21,7 +21,7 @@ import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 import * as INC from './incidencias.js';
 
-const VERSION = '0.25.0 · Incidencias y minutos de retraso en la lista';
+const VERSION = '0.26.0 · Calendario escolar por curso';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -252,6 +252,7 @@ const SECCION = { grupos: 'clases', clase: 'clases', lista: 'hoy', grupo: 'clase
 function pintar() {
   if (!C.unlocked()) return;
   EV.fijarEscala(curso()?.escala);
+  CAL.fijarCalendario(curso() || { id: cursoId });
   const [v, ...args] = (location.hash.slice(1) || 'hoy').split('/');
   const fn = VISTAS[v] || vHoy;
   const sec = SECCION[v] || v;
@@ -429,7 +430,7 @@ function vHoy() {
     <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
   let html = cajaBuscar('solo-movil') + cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a><a class="btn mini sec no-imprimir" href="#seguimiento" title="Programado frente a real, avisos e histórico">📈 Seguimiento</a>`) + avisos() + AVISOS_HOY.map(fn => { try { return fn(f) || ''; } catch (e) { return ''; } }).join('');
   const nlHoy = CAL.noLectivo(f);
-  if (nlHoy && entradas.length) return html + `<div class="card vacio">🎉 Día no lectivo: <b>${h(nlHoy)}</b>.<br><span class="muted small">Calendario escolar de Castilla y León 2026-27.</span><br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día ▶</button></div>`;
+  if (nlHoy && entradas.length) return html + `<div class="card vacio">🎉 Día no lectivo: <b>${h(nlHoy)}</b>.<br><span class="muted small">Calendario escolar del curso ${h(cursoId)}${CAL.PROVISIONAL ? ' (provisional: revísalo en Ajustes)' : ''}.</span><br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día ▶</button></div>`;
   if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;
 
   let siguienteMarcada = false;
@@ -792,7 +793,7 @@ async function formRubrica(R) {
 
 // ---------- Exámenes de la programación: columnas de examen según el calendario del curso ----------
 // Propone un examen por unidad (fecha prevista en el plan de la clase); el docente revisa la lista antes de crear.
-const FIN_EV = { 1: '2026-12-22', 2: '2027-03-19', 3: CAL.FIN_LECTIVO.ESO };
+const finEv = ev => ev >= 3 ? CAL.FIN_LECTIVO.ESO : CAL.TRIM[ev - 1].fin;
 const nomExamen = n => `EX. T${n}`;
 async function examenesPlan(claseId) {
   const cl = M.get('clases', claseId), hoy = M.iso(new Date()), ev = evSel || 2;
@@ -807,7 +808,7 @@ async function examenesPlan(claseId) {
   let ud = null;
   for (const h of plan?.huecos || []) {
     if (h.tipo !== 'examen' && h.ud != null) ud = h.ud;
-    if (h.tipo === 'examen' && h.fecha >= desde && h.fecha <= FIN_EV[ev] && ud != null && !props.has(ud) && !tieneExamen(ud)) props.set(ud, h.fecha);
+    if (h.tipo === 'examen' && h.fecha >= desde && h.fecha <= finEv(ev) && ud != null && !props.has(ud) && !tieneExamen(ud)) props.set(ud, h.fecha);
   }
   if (actual != null && !props.has(Number(actual)) && !tieneExamen(Number(actual))) props.set(Number(actual), hoy);
   const ya = new Set(EV.pruebasDe(cl.id).map(p => EV.sinTildes(p.nombre).replace(/[^a-z0-9]/g, '')));
@@ -1096,6 +1097,7 @@ function vAjustes() {
       </div>
       <p class="muted small">Se guardan cifradas dentro del cuaderno y pasan al móvil con Enviar/Traer.</p>
     </div>
+    ${CAL.tarjetaAjustes()}
     <div class="card"><h2>🎯 Escala de calificación</h2>
       <p class="small">${['SU', 'BI', 'NT', 'SB'].map(k => `<span class="chip">${k} desde ${fmt(EV.escala()[k])}</span>`).join(' ')}</p>
       <button class="btn mini sec no" data-act="editarEscala">✏️ Cambiar</button>
@@ -1673,7 +1675,7 @@ function aplicarHorario(cfg) {
   const S = STI.instalar({ CONV: TUT.CONV, h, cabecera, fechaCorta, toast, pintar, elegirArchivo, alumnosDe, nombreAl, gruposCurso, curso });
   Object.assign(VISTAS, S.VISTAS); Object.assign(SECCION, S.SECCION); Object.assign(ACCIONES, S.ACCIONES);
   const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fichaStilus: S.fichaAlumno, resumenStilus: S.resumenStilus, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
-  const K = CAL.instalar({ tabsInf: v => INF.tabsInformes(v), h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
+  const K = CAL.instalar({ tabsInf: v => INF.tabsInformes(v), h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar, modal, botonesModal, toast });
   Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); T.FICHA.confidencial = true; FICHA_EXTRA.push(T.FICHA);
   S.conectar({ importarActa: T.ACCIONES.importarActa });

@@ -10,16 +10,49 @@ let claseCal = '';      // '' = todas
 
 // Calendario escolar oficial de Castilla y León 2026-27: ORDEN EDU/478/2026 (BOCYL 28/05/2026),
 // fiestas laborales 2027 (Decreto 7/2026) y fiesta local de Valladolid (San Pedro Regalado, 13 de mayo).
-export const NO_LECTIVOS = [
-  ['2026-10-12', 'Fiesta Nacional'], ['2026-10-30', 'Día del Docente'], ['2026-11-02', 'Todos los Santos (traslado)'],
-  ['2026-12-07', 'Festivo escolar'], ['2026-12-08', 'Inmaculada'],
-  ['2026-12-23', 'Navidad', '2027-01-10'], ['2027-02-08', 'Carnaval', '2027-02-09'], ['2027-03-20', 'Semana Santa', '2027-03-30'],
-  ['2027-04-23', 'Día de Castilla y León'], ['2027-05-13', 'San Pedro Regalado (fiesta local de Valladolid)']
-];
-// Inicio de clases (ESO y Bachillerato) y fin por etapa
-export const INICIO_LECTIVO = '2026-09-15';
-export const FIN_LECTIVO = { ESO: '2027-06-24', BACH1: '2027-06-17', BACH2: '2027-05-21' };
-export const TRIM = [{ n: 1, ini: '2026-09-15', fin: '2026-12-22' }, { n: 2, ini: '2027-01-11', fin: '2027-03-19' }, { n: 3, ini: '2027-03-31', fin: '2027-06-24' }];
+// Es el de por defecto del curso 2026-27. Cada curso puede guardar el suyo (curso.calendario, en Ajustes).
+export const CAL_2026 = {
+  fuente: 'Orden EDU/478/2026 y fiesta local de Valladolid',
+  inicio: '2026-09-15', fin: { ESO: '2027-06-24', BACH1: '2027-06-17', BACH2: '2027-05-21' },
+  trim: [{ n: 1, ini: '2026-09-15', fin: '2026-12-22' }, { n: 2, ini: '2027-01-11', fin: '2027-03-19' }, { n: 3, ini: '2027-03-31', fin: '2027-06-24' }],
+  noLectivos: [
+    ['2026-10-12', 'Fiesta Nacional'], ['2026-10-30', 'Día del Docente'], ['2026-11-02', 'Todos los Santos (traslado)'],
+    ['2026-12-07', 'Festivo escolar'], ['2026-12-08', 'Inmaculada'],
+    ['2026-12-23', 'Navidad', '2027-01-10'], ['2027-02-08', 'Carnaval', '2027-02-09'], ['2027-03-20', 'Semana Santa', '2027-03-30'],
+    ['2027-04-23', 'Día de Castilla y León'], ['2027-05-13', 'San Pedro Regalado (fiesta local de Valladolid)']
+  ]
+};
+// Valores en uso: cambian con fijarCalendario al cambiar de curso (los demás módulos los leen en vivo)
+export let NO_LECTIVOS = CAL_2026.noLectivos;
+export let INICIO_LECTIVO = CAL_2026.inicio;
+export let FIN_LECTIVO = CAL_2026.fin;
+export let TRIM = CAL_2026.trim;
+export let PROVISIONAL = false;
+let FUENTE = CAL_2026.fuente;
+
+// Suma años a una fecha aaaa-mm-dd
+const masAnios = (f, n) => `${Number(f.slice(0, 4)) + n}${f.slice(4)}`;
+// Borrador para un curso sin calendario propio: el de 2026-27 movido de año, sin las fiestas que cambian
+function estimado(anio) {
+  const n = anio - 2026, F = f => masAnios(f, n);
+  return { fuente: 'estimado a partir de 2026-27 (sin confirmar)', provisional: true, inicio: F(CAL_2026.inicio),
+    fin: Object.fromEntries(Object.entries(CAL_2026.fin).map(([k, v]) => [k, F(v)])),
+    trim: CAL_2026.trim.map(t => ({ n: t.n, ini: F(t.ini), fin: F(t.fin) })),
+    noLectivos: CAL_2026.noLectivos.filter(x => !/Semana Santa|Carnaval|traslado|Festivo escolar|Docente/.test(x[1])).map(([a, b, c]) => c ? [F(a), b, F(c)] : [F(a), b]) };
+}
+// Calendario de un curso: el guardado, el oficial de 2026-27 o uno estimado
+export function calendarioDe(c) {
+  if (c?.calendario) return c.calendario;
+  const anio = Number(String(c?.id || '2026').slice(0, 4)) || 2026;
+  return anio === 2026 ? CAL_2026 : estimado(anio);
+}
+export function fijarCalendario(c) {
+  const k = calendarioDe(c);
+  NO_LECTIVOS = k.noLectivos || []; INICIO_LECTIVO = k.inicio; FIN_LECTIVO = k.fin; TRIM = k.trim;
+  PROVISIONAL = !!k.provisional; FUENTE = k.fuente || '';
+}
+// Fecha fija de una unidad de cierre (pensada para 2026-27), llevada al curso en uso
+const desdeCurso = f => f && masAnios(f, Number(INICIO_LECTIVO.slice(0, 4)) - 2026);
 // Trimestre de una fecha; en vacaciones, el que acaba de terminar
 export const trimestreDe = f => TRIM.find(t => f >= t.ini && f <= t.fin) || [...TRIM].reverse().find(t => t.fin < f) || TRIM[0];
 const EXAMEN_CADA = { GEH: 1, HMC: 2, HART: 2 };
@@ -28,7 +61,7 @@ const FINALES = { HART: { 11: { sesiones: 7 }, 16: { sesiones: 4 }, 17: { sesion
 
 export function instalar(ctx) {
   X = ctx;
-  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'informes' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); } } };
+  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'informes' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); }, editarCalendario } };
 }
 
 const sumar = (f, d) => { const x = M.deIso(f); x.setDate(x.getDate() + d); return M.iso(x); };
@@ -78,7 +111,7 @@ export function planClase(cl, hoy) {
   // una unidad anterior a la que está en curso y ya trabajada en el diario cuenta como dada
   const iAct = av.actual != null ? idx.get(av.actual) : null;
   for (const u of uds) if (iAct != null && idx.get(u.n) < iAct && usadas[u.n]) hechas.add(u.n);
-  const todas = uds.filter(u => !hechas.has(u.n)).map(u => ({ ...u, ...(FINALES[cod]?.[u.n] || {}) }))
+  const todas = uds.filter(u => !hechas.has(u.n)).map(u => { const f = FINALES[cod]?.[u.n] || {}; return { ...u, ...f, ...(f.desde ? { desde: desdeCurso(f.desde) } : {}) }; })
     .sort((a, b) => (a.n === av.actual ? -1 : b.n === av.actual ? 1 : a.n - b.n));
   const finales = todas.filter(u => u.desde || u.resto), pend = todas.filter(u => !u.desde && !u.resto);
   const limite = finales.reduce((m, u) => u.desde && u.desde < m ? u.desde : m, '9');
@@ -185,6 +218,62 @@ function vCurso() {
   return X.cabecera('📊 Informes · calendario del curso') + (X.tabsInf?.('cal') || '') + filtro + `
     <div class="card"><div class="cal-marco"><table class="cal"><thead>${cabMes}${cabTri}</thead><tbody>${filas}</tbody></table></div>${leyenda}
       <p class="muted small">Hasta hoy: lo anotado en el diario (incluida la simulación). Desde mañana: las unidades pendientes en el orden de la programación, con las sesiones que indica (* = estimadas) y un examen cada ${Object.entries(EXAMEN_CADA).map(([k, v]) => `${v} UD en ${k}`).join(', ')}.
-      Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Clases del ${X.fechaCorta(INICIO_LECTIVO)} al ${X.fechaCorta(FIN_LECTIVO.ESO)} (1.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH1)}, 2.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH2)}). No lectivos (Orden EDU/478/2026 y fiesta local): ${NO_LECTIVOS.map(x => x[1] + ' ' + X.fechaCorta(x[0]) + (x[2] ? '–' + X.fechaCorta(x[2]) : '')).join(', ')}.</p></div>
+      Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Clases del ${X.fechaCorta(INICIO_LECTIVO)} al ${X.fechaCorta(FIN_LECTIVO.ESO)} (1.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH1)}, 2.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH2)}). ${PROVISIONAL ? '<b>⚠️ Calendario provisional: revísalo en Ajustes.</b> ' : ''}No lectivos (${X.h(FUENTE)}): ${NO_LECTIVOS.map(x => x[1] + ' ' + X.fechaCorta(x[0]) + (x[2] ? '–' + X.fechaCorta(x[2]) : '')).join(', ')}.</p></div>
     ${detalle}`;
+}
+
+// ---------------- Ajustes: calendario escolar del curso ----------------
+const dmy = f => f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(0, 4)}` : '';
+// Acepta 12/10/2026 o 2026-10-12
+const leerF = t => { const f = leerF0(t); return f && M.iso(M.deIso(f)) === f ? f : null; };   // descarta 31/02
+const leerF0 = t => {
+  t = String(t || '').trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+};
+const lineaNL = ([a, n, b]) => `${dmy(a)}${b ? ' - ' + dmy(b) : ''} | ${n}`;
+// Línea «12/10/2026 | Fiesta» o «23/12/2026 - 10/01/2027 | Navidad» → [ini, nombre, fin?] o null
+export function leerLineaNL(l) {
+  const [fs, ...nom] = l.split('|'), nombre = nom.join('|').trim() || 'No lectivo';
+  const partes = fs.trim().split(/\s+[-–a]\s+/);
+  const a = leerF(partes[0]), b = partes[1] ? leerF(partes[1]) : null;
+  if (!a || partes.length > 2 || (partes[1] && (!b || b < a))) return null;
+  return b && b !== a ? [a, nombre, b] : [a, nombre];
+}
+
+export function tarjetaAjustes() {
+  const c = X.curso(), k = calendarioDe(c);
+  return `<div class="card"><h2>📅 Calendario escolar ${X.h(X.cursoId())}</h2>
+    <p class="small">${k.provisional ? '⚠️ <b>Provisional</b>: estimado a partir de 2026-27. Cámbialo cuando la Junta publique la Orden del calendario escolar (suele ser en mayo).' : `✅ ${c?.calendario ? 'Guardado para este curso' : 'Oficial'} · ${X.h(k.fuente || '')}`}</p>
+    <p class="small"><span class="chip">Clases desde ${X.fechaCorta(k.inicio)}</span> ${k.trim.map(t => `<span class="chip">${t.n}.º trim. hasta ${X.fechaCorta(t.fin)}</span>`).join(' ')} <span class="chip">${(k.noLectivos || []).length} no lectivos</span></p>
+    <button class="btn mini sec no" data-act="editarCalendario">✏️ Revisar y cambiar</button>
+    <p class="muted small">Lo usan Hoy (días sin clase), el diario, el calendario del curso, el seguimiento del temario y los informes por trimestre.</p></div>`;
+}
+
+async function editarCalendario() {
+  const c = X.curso(); if (!c) return X.toast('Primero crea o elige un curso.');
+  const k = calendarioDe(c), anio = Number(c.id.slice(0, 4));
+  const campo = (n, t, v) => `<div><label class="campo">${t}</label><input name="${n}" value="${dmy(v)}" placeholder="dd/mm/aaaa" style="width:120px" required></div>`;
+  const r = await X.modal(`<h2>📅 Calendario escolar · ${X.h(c.id)}</h2>
+    <p class="small">Copia las fechas de la Orden del calendario escolar de Castilla y León (BOCYL) y añade la fiesta local. Formato dd/mm/aaaa.</p>
+    <div class="fila" style="flex-wrap:wrap">${campo('inicio', 'Inicio de clases', k.inicio)}${campo('ESO', 'Fin ESO', k.fin.ESO)}${campo('BACH1', 'Fin 1.º Bach', k.fin.BACH1)}${campo('BACH2', 'Fin 2.º Bach', k.fin.BACH2)}</div>
+    ${k.trim.map(t => `<div class="fila" style="flex-wrap:wrap">${campo(`t${t.n}i`, `${t.n}.º trim. desde`, t.ini) + campo(`t${t.n}f`, `${t.n}.º trim. hasta`, t.fin)}</div>`).join('')}
+    <label class="campo">Días no lectivos: uno por línea, «fecha | nombre» o «desde - hasta | nombre»</label>
+    <textarea name="nl" rows="10" style="width:100%;font-family:monospace">${X.h((k.noLectivos || []).map(lineaNL).join('\n'))}</textarea>
+    <label class="campo">Fuente</label><input name="fuente" value="${X.h(k.provisional ? '' : k.fuente || '')}" placeholder="Orden EDU/…/${anio + 1} y fiesta local" style="width:100%">
+    ${X.botonesModal('Guardar', anio === 2026 && c.calendario ? '<button class="btn sec" value="def" formnovalidate style="margin-right:auto">Volver al oficial 2026-27</button>' : '')}`);
+  if (!r) return;
+  if (r._accion === 'def') { const { calendario, ...resto } = c; M.put('cursos', resto); X.toast('Calendario oficial 2026-27.'); return X.pintar(); }
+  const F = {};
+  for (const n of ['inicio', 'ESO', 'BACH1', 'BACH2', 't1i', 't1f', 't2i', 't2f', 't3i', 't3f']) { F[n] = leerF(r[n]); if (!F[n]) return X.toast(`Revisa la fecha «${r[n] || ''}».`); }
+  const trim = [1, 2, 3].map(n => ({ n, ini: F[`t${n}i`], fin: F[`t${n}f`] }));
+  const orden = F.inicio <= trim[0].ini && trim.every(t => t.ini < t.fin) && trim[0].fin < trim[1].ini && trim[1].fin < trim[2].ini;
+  if (!orden) return X.toast('Revisa los trimestres: van en orden, sin solaparse, y el 1.º empieza con las clases.');
+  if (F.BACH2 > F.ESO || F.BACH1 > F.ESO || F.ESO < trim[2].ini) return X.toast('Revisa los finales de curso: el de ESO es el último y cae en el 3.er trimestre.');
+  const noLectivos = [], malas = [];
+  for (const l of String(r.nl || '').split('\n').map(x => x.trim()).filter(Boolean)) { const x = leerLineaNL(l); x ? noLectivos.push(x) : malas.push(l); }
+  if (malas.length) return X.toast('No entiendo estas líneas: ' + malas.slice(0, 3).join(' · '));
+  noLectivos.sort((x, y) => x[0].localeCompare(y[0]));
+  M.put('cursos', { ...c, calendario: { fuente: String(r.fuente || '').trim() || 'Introducido a mano', inicio: F.inicio, fin: { ESO: F.ESO, BACH1: F.BACH1, BACH2: F.BACH2 }, trim, noLectivos } });
+  X.toast('Calendario guardado.'); X.pintar();
 }

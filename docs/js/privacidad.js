@@ -97,7 +97,7 @@ function vNuevoCurso() {
   // curso de partida: el más reciente con grupos (si ya has creado el nuevo y está vacío, el anterior)
   const conGr = M.all('cursos').map(c => c.id).filter(c => M.all('grupos', g => g.curso === c).length).sort().reverse();
   const act = conGr[0] || X.cursoId(), sig = siguiente(act), existe = !!M.get('cursos', sig);
-  const calOk = CAL.INICIO_LECTIVO >= `${sig.slice(0, 4)}-09-01`;
+  const calOk = !!M.get('cursos', sig)?.calendario;
   const paso = (n, ok, tit, txt, btn = '') => `<div class="card paso ${ok ? 'hecho' : ''}"><div class="fila"><span class="num">${ok ? '✓' : n}</span><div style="flex:1"><h3 style="margin:0">${tit}</h3><p class="small" style="margin:4px 0 0">${txt}</p></div>${btn ? `<div class="no-imprimir">${btn}</div>` : ''}</div></div>`;
   return X.cabecera(`🧭 Preparar el curso ${sig}`, '', '#ajustes') + `
   <p class="small">Sigue los pasos en orden. Lo del curso ${X.h(act)} no se borra: puedes volver a él desde Ajustes › Curso escolar activo.</p>
@@ -110,7 +110,7 @@ function vNuevoCurso() {
   ${paso(5, false, 'Carga el horario', 'Crea las materias, los grupos y las clases. La hora de tutoría de la ESO se crea sola.', '<button class="btn mini sec" data-act="horarioArchivo">📄 Horario</button>')}
   ${paso(6, false, 'Importa tus recursos', 'El archivo del paso 2: eliges a qué materia nueva va cada programación.', '<button class="btn mini sec" data-act="paqImportar">⬆ Importar…</button>')}
   ${paso(7, false, 'Carga el alumnado', 'Los Excel de «Faltas y notas» de cada grupo.', '<button class="btn mini sec" data-act="importarExcel">📥 Excel</button>')}
-  ${paso(8, calOk, 'Calendario escolar', calOk ? 'El calendario del curso está cargado.' : `La app trae el calendario de ${X.h(act)}. El de ${sig} se carga cuando la Junta publique su Orden (suele ser en mayo). Hasta entonces las fechas de trimestre no son las reales.`)}
+  ${paso(8, calOk, 'Calendario escolar', calOk ? 'El calendario del curso está guardado.' : `Hasta que lo cargues, la app usa uno estimado a partir de ${X.h(act)}. Cuando la Junta publique la Orden (suele ser en mayo), copia las fechas en Ajustes › Calendario escolar.`, existe && X.cursoId() === sig ? '<button class="btn mini sec" data-act="editarCalendario">📅 Calendario</button>' : '')}
   ${paso(9, false, 'Tutoría', 'Si tienes tutoría: marca el grupo con ☆, prepara el cuestionario inicial y el plano del aula.')}`;
 }
 
