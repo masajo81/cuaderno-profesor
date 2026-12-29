@@ -5,7 +5,7 @@ import * as M from './model.js';
 const DE_SERIE = {
   orden: [
     { nombre: 'Tutores con Jefatura de Estudios', texto: 'Lectura y aprobación del acta anterior\nSeguimiento del absentismo del grupo\nConvivencia: incidencias y medidas\nActividades del Plan de Acción Tutorial\nPreparación de las sesiones de evaluación\nRuegos y preguntas' },
-    { nombre: 'Departamento de Geografía e Historia', texto: 'Lectura y aprobación del acta anterior\nSeguimiento de las programaciones didácticas\nResultados de la evaluación y propuestas de mejora\nActividades complementarias y extraescolares\nAlumnado con materias pendientes\nRuegos y preguntas' },
+    { nombre: 'Departamento didáctico', texto: 'Lectura y aprobación del acta anterior\nSeguimiento de las programaciones didácticas\nResultados de la evaluación y propuestas de mejora\nActividades complementarias y extraescolares\nAlumnado con materias pendientes\nRuegos y preguntas' },
     { nombre: 'Departamento: análisis de resultados', texto: 'Lectura y aprobación del acta anterior\nAnálisis de los resultados de la evaluación por grupos y materias\nGrado de cumplimiento de la programación\nPropuestas de mejora\nRuegos y preguntas' }
   ],
   mensaje: [

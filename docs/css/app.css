@@ -457,6 +457,10 @@ body.revision .btn.peligro { display: none; }
 .paso .num { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--naranja); color: #fff; display: grid; place-items: center; font-weight: 700; }
 .paso.hecho .num { background: #2e7d32; }
 .paso { margin-bottom: 8px; }
+.guia-inicio .paso { padding: 8px 0; border-top: 1px solid var(--borde, #e5e5e5); margin: 0; }
+.guia-inicio .paso.hecho h3 { color: #2e7d32; font-weight: 600; }
+.guia-inicio .paso:not(.hecho):not(.actual) { opacity: .75; }
+.guia-inicio .paso.actual .num { box-shadow: 0 0 0 4px rgba(230, 126, 34, .25); }
 @media (max-width: 760px) { #revision-bar .rev-det { display: none; } #revision-bar { padding: 4px 10px; } body.revision #vista { padding-top: 34px; } }
 /* Lista: minutos de retraso e incidencia */
 .min-ret { width: 52px; padding: 4px 6px; border-radius: 8px; border: 1px solid #e0b060; margin-left: 2px; font-size: .85rem; }

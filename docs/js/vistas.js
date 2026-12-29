@@ -14,6 +14,7 @@ import * as INC from './incidencias.js';
 import { ESTADOS, MARCAS, alumnosClase, alumnosDe, alumnosVista, buscarSesion, clasesCurso, clasesDeAlumno, clsNota, colorClase, cursa, curso, fmt, franjaInfo, gTag, grupoSel, gruposCurso, nombreAl, resumenAsis, sesionesDe, siguienteClase, statsAlumno, tareasPara, ultimaSesion } from './datos.js';
 import { ajustes, cursoId, fechaVista, ocultoRev, revision, setFechaVista, setTabClase, tabClase } from './estado.js';
 import { fichaNotas, vNotas, vProgramacion } from './notas.js';
+import { tarjetaGuia } from './guia.js';
 import { cabecera, cajaBuscar, imprimir, pintar, router, vistaActual } from './nucleo.js';
 import { $, botonesModal, br, dictarBtn, fechaCorta, fechaLarga, h, horaMin, modal, toast } from './ui.js';
 
@@ -37,15 +38,13 @@ export function avisos() {
 }
 
 export function vSinHorario() {
-  return cabecera('Empezar') + avisos() + `
+  return cabecera(`Empezar el curso ${h(cursoId)}`) + tarjetaGuia({ forzar: true }) + `
     <div class="card">
-      <h2>Configura el curso ${h(cursoId)}</h2>
-      <p class="muted">Si tienes el archivo de horario, impórtalo: crea solas tus materias, grupos y clases. Si no, empieza a mano: centro, horas de clase y después cada clase con su horario.</p>
+      <h2>¿Ya usas el cuaderno en otro equipo?</h2>
+      <p class="muted small">Trae tus datos en lugar de empezar de cero.</p>
       <div class="fila" style="flex-wrap:wrap">
-        ${ST.esPC && ST.estado.permiso === 'granted' ? `<button class="btn" data-act="horarioCarpeta">📂 Cargar horario de la carpeta (config/)</button>` : ''}
-        <button class="btn sec" data-act="horarioArchivo">📄 Importar archivo de horario</button>
-        <button class="btn sec" data-act="empezarMano">✏️ Empezar a mano, sin archivo</button>
-        ${!ST.esPC ? `<button class="btn sec" data-act="traerMovil">⬇ Traer datos del PC (OneDrive)</button>` : ''}
+        ${ST.esPC && ST.estado.permiso === 'granted' ? `<button class="btn sec" data-act="horarioCarpeta">📂 Cargar horario de la carpeta (config/)</button>` : ''}
+        ${ST.esPC ? `<button class="btn sec" data-act="conectar">💾 Abrir mi carpeta de OneDrive</button>` : `<button class="btn sec" data-act="traerMovil">⬇ Traer datos del PC (OneDrive)</button>`}
       </div>
     </div>`;
 }
@@ -59,7 +58,7 @@ export function vHoy() {
   const nav = `<div class="dia-nav"><button class="icono" data-act="dia" data-d="-1" title="Día anterior">◀</button>
     ${esHoy ? '' : '<button class="btn mini sec" data-act="dia" data-d="0">Hoy</button>'}
     <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
-  let html = cajaBuscar('solo-movil') + cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a><a class="btn mini sec no-imprimir" href="#seguimiento" title="Programado frente a real, avisos e histórico">📈 Seguimiento</a>`) + avisos() + AVISOS_HOY.map(fn => { try { return fn(f) || ''; } catch (e) { return ''; } }).join('');
+  let html = cajaBuscar('solo-movil') + cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a><a class="btn mini sec no-imprimir" href="#seguimiento" title="Programado frente a real, avisos e histórico">📈 Seguimiento</a>`) + avisos() + tarjetaGuia() + AVISOS_HOY.map(fn => { try { return fn(f) || ''; } catch (e) { return ''; } }).join('');
   const nlHoy = CAL.noLectivo(f);
   if (nlHoy && entradas.length) return html + `<div class="card vacio">🎉 Día no lectivo: <b>${h(nlHoy)}</b>.<br><span class="muted small">Calendario escolar del curso ${h(cursoId)}${CAL.PROVISIONAL ? ' (provisional: revísalo en Ajustes)' : ''}.</span><br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día ▶</button></div>`;
   if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;

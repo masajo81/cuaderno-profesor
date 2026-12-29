@@ -3,12 +3,14 @@
 import * as M from './model.js';
 import { cabeceraDoc, centro } from './centro.js';
 import * as PL from './plantillas.js';
+import { pesosDeSerie } from './evaluacion.js';
+import { cursoId } from './estado.js';
 import { leerActaReunion } from './actareu.js';
 
 let X, filtro = '';
 export const TIPOS = {
   tutores: { t: 'Tutores con Jefatura de Estudios', ico: '🎓' },
-  depto: { t: 'Departamento de Geografía e Historia', ico: '🌍' },
+  depto: { get t() { return pesosDeSerie(cursoId) ? 'Departamento de Geografía e Historia' : 'Departamento didáctico'; }, ico: '🌍' },   // cuaderno empezado de cero: genérico
   ccp: { t: 'Comisión de Coordinación Pedagógica', ico: '🧭' },
   claustro: { t: 'Claustro', ico: '🏫' },
   equipo: { t: 'Equipo docente / evaluación', ico: '👥' },

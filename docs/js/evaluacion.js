@@ -70,8 +70,12 @@ export function ponderacion(clase, ev) {
   const p = M.get('ponderacion', `${clase}|${ev}`);
   if (p) return p.pesos;
   const cl = M.get('clases', clase), cod = M.get('materias', cl?.materia)?.codigo;
+  if (!pesosDeSerie(cl?.curso)) return {};   // quien empieza de cero: sin pesos hasta que los ponga
   return { ...(POR_DEFECTO[cod] || { examen: 70, cuaderno: 20, practica: 10 }) };
 }
+// Los pesos de serie (los de tus programaciones) no se aplican a un cuaderno empezado de cero
+export const pesosDeSerie = curso => M.get('cursos', curso)?.pesosDeSerie !== false;
+export const sinPonderacion = (clase, ev) => !Object.values(ponderacion(clase, ev)).some(v => Number(v) > 0);
 export const guardarPonderacion = (clase, ev, pesos) => M.put('ponderacion', { id: `${clase}|${ev}`, clase, ev, pesos });
 
 // Escala de calificación del curso (se cambia en Ajustes). SU marca el aprobado.
@@ -89,7 +93,8 @@ export function notaEval(clase, ev, alumno, pruebas = pruebasDe(clase, ev)) {
   const pesos = ponderacion(clase, ev), porTipo = {};
   for (const u of unidadesDeNota(pruebas)) { const v = valorUnidad(u, alumno); if (v != null) (porTipo[u.tipo] ||= []).push(v); }
   let suma = 0, w = 0; const medias = {};
-  for (const [t, vs] of Object.entries(porTipo)) { medias[t] = media(vs); const pw = Number(pesos[t]) || 0; if (pw) { suma += medias[t] * pw; w += pw; } }
+  const igual = !Object.values(pesos).some(v => Number(v) > 0);   // sin ponderación: cada instrumento pesa lo mismo
+  for (const [t, vs] of Object.entries(porTipo)) { medias[t] = media(vs); const pw = igual ? 1 : Number(pesos[t]) || 0; if (pw) { suma += medias[t] * pw; w += pw; } }
   const calc = w ? r2(suma / w) : null, d = decisionDe(clase, ev, alumno, calc);
   return { nota: d ? notaSuspensa(calc) : calc, medias, calculada: calc, suspende: !!d, motivo: d?.motivo || '' };
 }

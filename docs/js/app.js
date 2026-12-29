@@ -22,6 +22,7 @@ import * as PRIV from './privacidad.js';
 import * as INC from './incidencias.js';
 import { logoInicial } from './centro.js';
 import { ACC_CUENTA, copiaMovil, traerPC, vAjustes } from './cuenta.js';
+import { ACC_GUIA } from './guia.js';
 import { alumnosClase, alumnosDe, alumnosVista, clasesCurso, clasesDeAlumno, clsNota, colorClase, curso, fmt, gTag, grupoSel, gruposCurso, nombreAl, statsAlumno, verColores } from './datos.js';
 import { VERSION, ajustes, cursoId, setAjustes, setCurso } from './estado.js';
 import { ACC_NOTAS, IMP, guardarNotaInput, vCalificar, vImportar } from './notas.js';
@@ -219,7 +220,7 @@ document.addEventListener('change', async e => {
 // Acciones
 // ======================================================================
 Object.assign(VISTAS, { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes, lista: vLista, alumno: vAlumno, calificar: vCalificar, importar: vImportar });
-Object.assign(ACCIONES, ACC_VISTAS, ACC_NOTAS, ACC_CUENTA, { bloquear() { bloquear('Cuaderno bloqueado.'); } });
+Object.assign(ACCIONES, ACC_VISTAS, ACC_NOTAS, ACC_CUENTA, ACC_GUIA, { bloquear() { bloquear('Cuaderno bloqueado.'); } });
 
 
 

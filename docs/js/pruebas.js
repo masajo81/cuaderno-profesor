@@ -129,6 +129,55 @@ await prueba('Programación a mano: saberes de cada criterio', async () => {
   await lanza(() => N.leerSaberes('1.1 | mal'), 'código');
 });
 
+// ---------- Horario desde Excel / CSV ----------
+const HX = await import('./horexcel.js');
+const HO = await import('./horario.js');
+await prueba('Horario Excel: horas en texto y en número de Excel', () => {
+  igual([HX.hora('8:30'), HX.hora('08.30'), HX.hora(0.354166667), HX.hora('25:00')], ['08:30', '08:30', '08:30', null]);
+});
+const FILAS = [['Horario de prueba'], ['Día', 'Inicio', 'Fin', 'Materia', 'Grupo', 'Aula'],
+  ['Lunes', '08:30', '09:25', 'Lengua Castellana y Literatura', '1º ESO A', '105'],
+  ['lunes', '9:25', '10:20', 'Guardia', '', ''],
+  ['Martes', '08:30', '09:25', 'Lengua Castellana y Literatura', '1º ESO A', ''],
+  ['Miércoles', '11:45', '12:40', 'Tutoría', '1º ESO A', '105'],
+  ['X', '10:20', '11:15', 'Literatura Universal', '1º Bach B + 1º Bach C', '201'], ['', '', '', '', '', '']];
+await prueba('Horario Excel: materias, clases, guardias, tutoría y recreo', () => {
+  const { cfg, resumen } = HX.horarioDeFilas(FILAS, { curso: '2099-00' });
+  igual([resumen.horas, resumen.clases, resumen.tutoria], [5, 2, '1º ESO A']);
+  igual(cfg.franjas.map(f => f.n), [1, 2, 3, 'recreo', 4]);
+  const lcl = Object.values(cfg.clases).find(c => cfg.materias[c.materia].nombre.startsWith('Lengua'));
+  igual([lcl.aula, cfg.materias[lcl.materia].horas_semana, cfg.materias[lcl.materia].etapa], ['105', 2, 'ESO']);
+  igual(Object.values(cfg.clases).find(c => c.grupos.length === 2).grupos, ['1º Bach B', '1º Bach C']);
+  cierto(cfg.horario.miercoles.some(e => e.otra === 'TUT'), 'tutoría el miércoles');
+  igual(cfg.pesos_de_serie, false);
+});
+await prueba('Horario Excel: se importa y crea la clase de tutoría', () => {
+  M.reset(); M.put('cursos', { id: '2099-00', centro: 'IES Prueba', localidad: 'Soria' });
+  HO.importarHorario(HX.horarioDeFilas(FILAS, { curso: '2099-00' }).cfg);
+  const cu = M.get('cursos', '2099-00');
+  igual([cu.centro, cu.localidad, cu.pesosDeSerie], ['IES Prueba', 'Soria', false]);
+  cierto(M.all('clases', c => c.tutoriaLectiva).length === 1, 'clase de tutoría');
+  igual(M.all('horario').length, 5);
+});
+await prueba('Horario Excel: errores con el número de fila', async () => {
+  await lanza(() => HX.horarioDeFilas([['Día', 'Inicio', 'Fin', 'Materia'], ['Sábado', '8:30', '9:25', 'X']]), 'Fila 2');
+  await lanza(() => HX.horarioDeFilas([['Día', 'Inicio', 'Fin', 'Materia', 'Grupo'], ['Lunes', '8:30', '9:25', 'A', '1A'], ['Lunes', '8:30', '9:25', 'B', '1B']]), 'misma hora');
+  await lanza(() => HX.horarioDeFilas([['Nombre', 'Apellidos']]), 'títulos');
+});
+await prueba('Horario CSV con «;» y comillas', () => {
+  igual(HX.filasCSV('Día;Inicio;Materia\r\nLunes;8:30;"Geografía; e Historia"'), [['Día', 'Inicio', 'Materia'], ['Lunes', '8:30', 'Geografía; e Historia']]);
+});
+await prueba('Pesos: de serie en tu cuaderno; sin pesos (todo igual) si se empezó de cero', () => {
+  M.reset();
+  M.put('cursos', { id: 'A' }); M.put('cursos', { id: 'B', pesosDeSerie: false });
+  M.put('materias', { id: 'mA', codigo: 'GEH' }); M.put('materias', { id: 'mB', codigo: 'GEH' });
+  M.put('clases', { id: 'cA', curso: 'A', materia: 'mA' }); M.put('clases', { id: 'cB', curso: 'B', materia: 'mB' });
+  igual(EV.ponderacion('cA', 1), { examen: 70, cuaderno: 20, practica: 10 });
+  igual(EV.ponderacion('cB', 1), {}); cierto(EV.sinPonderacion('cB', 1), 'sin ponderación');
+  for (const [id, tipo, n] of [['p1', 'examen', 8], ['p2', 'cuaderno', 4]]) { M.put('pruebas', { id, clase: 'cB', ev: 1, tipo, nombre: id }); EV.ponerNota(id, 'al', { nota: n }); }
+  igual(EV.notaEval('cB', 1, 'al').nota, 6);
+});
+
 M.reset(); C.clearPassword();
 // ---------- resultado ----------
 const ok = res.filter(r => r[0]).length;

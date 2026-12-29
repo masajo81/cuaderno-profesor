@@ -79,6 +79,7 @@ export function tarjetaCentro() {
 
 // ---------- formulario (Ajustes y asistente de inicio) ----------
 export async function editarCentro({ inicio = false } = {}) {
+  const nuevoCurso = !M.get('cursos', cursoId);   // cuaderno empezado de cero: sin los pesos de serie
   const c = M.get('cursos', cursoId) || { id: cursoId, nombre: cursoId }, k = centro(c);
   let logo = k.logo;
   const tienenHorario = M.all('horario', x => x.curso === cursoId).length > 0;
@@ -89,7 +90,7 @@ export async function editarCentro({ inicio = false } = {}) {
     <label class="campo">Logo (opcional)</label>
     <div class="fila" style="align-items:center;gap:10px"><img id="cen-logo" alt="" style="max-height:48px;max-width:160px;${logo ? '' : 'display:none'}">
       <button type="button" class="btn mini sec" id="cen-elegir">🖼 Elegir imagen</button><button type="button" class="btn mini sec" id="cen-quitar" ${logo ? '' : 'hidden'}>Quitar</button></div>
-    <label class="check"><input type="checkbox" name="ms" ${k.ms && !inicio ? 'checked' : ''}> Poner también el logo «MS Historia» en los documentos</label>
+    <label class="check"><input type="checkbox" name="ms" ${k.ms && !inicio && !nuevoCurso ? 'checked' : ''}> Poner también el logo «MS Historia» en los documentos</label>
     <label class="campo">Horas de clase (una por línea; el recreo, con la palabra «Recreo»)</label>
     <textarea name="franjas" rows="9" style="font-family:monospace">${h(textoFranjas(c.franjas))}</textarea>
     ${tienenHorario ? '<p class="muted small">⚠️ Ya hay clases en el horario: cambia las horas, pero no añadas ni quites sesiones en medio, o las clases quedarían en otra hora.</p>' : ''}
@@ -108,7 +109,7 @@ export async function editarCentro({ inicio = false } = {}) {
     }
   });
   if (!r) return false;
-  const nuevo = { ...c, centro: r.nombre.trim(), localidad: r.localidad.trim(), logo: logo === LOGO_IES ? undefined : logo, logoMS: !!r.ms, franjas: leerFranjas(r.franjas) };
+  const nuevo = { ...c, centro: r.nombre.trim(), localidad: r.localidad.trim(), logo: logo === LOGO_IES ? undefined : logo, logoMS: !!r.ms, franjas: leerFranjas(r.franjas), ...(nuevoCurso || inicio ? { pesosDeSerie: false } : {}) };
   if (logo === '' ) nuevo.logo = '';   // quitado a propósito (también el del IES Zorrilla)
   M.put('cursos', nuevo); aplicarLogo(); toast('Centro guardado.');
   return true;

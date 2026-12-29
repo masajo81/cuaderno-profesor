@@ -53,7 +53,7 @@ export function vNotas(cl) {
       <td class="${clsNota(nota)}"><b>${fmt(nota)}</b>${ne.suspende ? ` <span class="muted small">(${fmt(ne.calculada)})</span>` : ''}</td>${celdaDecision(cl.id, evSel, a.id, ne)}</tr>`;
   }).join('');
   return `<div class="card" style="overflow-x:auto">${cab}
-    <p class="small">Ponderación: ${tiposUsados.map(t => `${EV.TIPOS[t]} <b>${fmt(pesos[t] || 0)} %</b>`).join(' · ')}</p>
+    <p class="small">${EV.sinPonderacion(cl.id, evSel) ? '⚖️ <b>Sin ponderación</b>: cada instrumento pesa lo mismo. Pon tus porcentajes con «⚖️ Ponderación».' : `Ponderación: ${tiposUsados.map(t => `${EV.TIPOS[t]} <b>${fmt(pesos[t] || 0)} %</b>`).join(' · ')}`}</p>
     ${pr.length ? `<table class="tabla notas"><thead><tr><th>Alumno/a</th>${colsP}${tiposUsados.map(t => `<th class="med">Media ${h(EV.TIPOS[t].split(' ')[0].toLowerCase())}</th>`).join('')}<th>Nota</th><th></th></tr></thead><tbody>${filas}</tbody></table>
     <p class="muted small">Toca el nombre de una prueba para calificar rápido. Si falta un instrumento, su peso se reparte entre los demás.</p>`
     : '<div class="vacio">No hay pruebas en esta evaluación. Crea una con <b>+ Prueba</b> o importa tu Excel.</div>'}</div>` + (pr.length ? estad : '');

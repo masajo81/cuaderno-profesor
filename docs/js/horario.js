@@ -11,7 +11,9 @@ export function importarHorario(cfg) {
   const k = x => `${c}:${x}`;
   const conservar = (col, id, extra) => ({ ...(get(col, id) || {}), ...extra, id });
 
-  put('cursos', conservar('cursos', c, { nombre: c, centro: cfg.centro || '', inicio: cfg.inicio_curso || '', fin: cfg.fin_curso || '', franjas: cfg.franjas }), { silencioso: true });
+  const prev = get('cursos', c) || {};   // lo que el archivo no trae (centro, fechas) se conserva
+  put('cursos', conservar('cursos', c, { nombre: c, centro: cfg.centro || prev.centro || '', inicio: cfg.inicio_curso || prev.inicio || '', fin: cfg.fin_curso || prev.fin || '', franjas: cfg.franjas,
+    ...(cfg.pesos_de_serie === false ? { pesosDeSerie: false } : {}) }), { silencioso: true });
 
   let i = 0;
   for (const [cod, m] of Object.entries(cfg.materias || {}))

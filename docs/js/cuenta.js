@@ -10,6 +10,7 @@ import * as CAL from './calendario.js';
 import { curso, fmt } from './datos.js';
 import { VERSION, ajustes, cursoId, revision, setCurso, setRevision } from './estado.js';
 import { centro, editarCentro, tarjetaCentro } from './centro.js';
+import * as HX from './horexcel.js';
 import { ACCIONES, cabecera, imprimir, pintar, router } from './nucleo.js';
 import { $, botonesModal, elegirArchivo, fechaCorta, h, modal, pedirPass, toast } from './ui.js';
 import { TARJ } from './vistas.js';
@@ -85,8 +86,11 @@ export function vAjustes() {
       <select data-act="cambiarCurso" id="sel-curso">${cursos.sort().reverse().map(c => `<option ${c === cursoId ? 'selected' : ''}>${h(c)}</option>`).join('')}</select>
       <div class="fila" style="margin-top:12px;flex-wrap:wrap">
         ${ST.esPC && e.permiso === 'granted' ? '<button class="btn mini sec no" data-act="horarioCarpeta">📂 Recargar horario de la carpeta</button>' : ''}
-        <button class="btn mini sec no" data-act="horarioArchivo">📄 Importar archivo de horario</button>
+        <button class="btn mini sec no" data-act="horarioArchivo">📄 Importar horario (Excel o archivo)</button>
+        <button class="btn mini sec no" data-act="plantillaHorario">⬇ Plantilla de horario en Excel</button>
+        <button class="btn mini sec no" data-act="verGuia">🧭 Ver la guía de primeros pasos</button>
       </div>
+      <p class="muted small">Excel: una fila por hora con Día, Inicio, Fin, Materia, Grupo y Aula. Sin grupo = guardia u otra tarea. Al importar se sustituye el horario del curso; las notas y el alumnado no se tocan.</p>
     </div>
     <div class="card"><h2>📚 Programaciones</h2>
       <p class="small">${M.all('curriculo', x => x.curso === cursoId).map(x => `<span class="chip">${h(M.get('materias', x.materia)?.nombre)} · ${x.criterios.length} criterios · ${x.unidades.length} unidades</span>`).join(' ') || '<span class="muted">Sin programaciones cargadas.</span>'}</p>
@@ -164,6 +168,21 @@ export function aplicarHorario(cfg) {
   } catch (e) { toast(e.message, 5000); }
 }
 
+// Horario desde Excel o CSV: se lee, se muestra un resumen y, si se acepta, se importa
+export async function horarioExcel(f) {
+  const c = M.get('cursos', cursoId) || {};
+  let res;
+  try { res = HX.horarioDeFilas(await HX.filasDeArchivo(f), { curso: cursoId, centro: c.centro || '', franjasPrevias: c.franjas || [] }); }
+  catch (e) { return modal(`<h2>No se pudo leer el horario</h2><p class="small" style="white-space:pre-line">${h(e.message)}</p><p class="muted small">Descarga la plantilla en Ajustes › Curso y horario y copia en ella tus horas.</p>${botonesModal('Entendido')}`); }
+  const r = res.resumen, hay = M.all('horario', x => x.curso === cursoId).length;
+  const ok = await modal(`<h2>📄 Horario de ${h(f.name)}</h2>
+    <p class="small"><b>${r.horas}</b> horas a la semana: <b>${r.clases}</b> clases${r.otras ? ` y ${r.otras} otras tareas (guardias, reuniones…)` : ''}.${r.tutoria ? ` Tutoría: <b>${h(r.tutoria)}</b>.` : ''}</p>
+    <ul class="small">${r.nombres.map(n => `<li>${h(n)}</li>`).join('')}</ul>
+    ${hay ? '<p class="aviso small">Se sustituye el horario actual del curso. Las clases, el alumnado y las notas que ya tienes se conservan.</p>' : ''}
+    ${botonesModal('Importar')}`);
+  if (ok) aplicarHorario(res.cfg);
+}
+
 export async function traerPC(avisar = true) {
   try {
     const n = await ST.traerDeCarpeta(pedirPass);
@@ -211,8 +230,14 @@ export const ACC_CUENTA = {
     aplicarHorario(cfg);
   },
   async horarioArchivo() {
-    const f = await elegirArchivo('.json,application/json'); if (!f) return;
-    try { aplicarHorario(JSON.parse(await f.text())); } catch (e) { toast('Archivo no válido: ' + e.message, 4000); }
+    const f = await elegirArchivo('.xlsx,.csv,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv'); if (!f) return;
+    if (/\.json$/i.test(f.name)) { try { aplicarHorario(JSON.parse(await f.text())); } catch (e) { toast('Archivo no válido: ' + e.message, 4000); } return; }
+    await horarioExcel(f);
+  },
+  plantillaHorario() {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(HX.plantilla()); a.download = 'Plantilla horario.xlsx';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Rellénala en Excel (una fila por hora) y después pulsa «Importar horario».', 5000);
   },
 
 
