@@ -1,6 +1,6 @@
 // Estado compartido de la sesión. Para cambiarlo desde otro módulo, usar los set….
 
-export const VERSION = '0.31.5 · Nota de pendientes por partes';
+export const VERSION = '0.31.6 · Pendientes en cuaderno nuevo';
 export const ocultoRev = () => !!revision?.ocultar;
 export let cursoId = null;
 export const setCurso = v => { cursoId = v; };
