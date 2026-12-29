@@ -21,7 +21,7 @@ import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 import * as INC from './incidencias.js';
 
-const VERSION = '0.27.0 · Calendario desde PDF';
+const VERSION = '0.28.0 · Clave de recuperacion y sincronizacion segura';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -48,7 +48,7 @@ function toast(msg, ms = 2600) {
 // Abre un formulario modal. Devuelve los campos (objeto) o null si se cancela.
 function modal(html, { onOpen, libre = false } = {}) {
   const dlg = $('#modal'), form = $('#modal-form');
-  form.innerHTML = html;
+  form.innerHTML = html; etiquetarIconos(form);
   dlg.returnValue = '';
   return new Promise(res => {
     dlg.onclose = () => {
@@ -120,13 +120,50 @@ function formEntrar(msg) {
       <input type="password" name="p" required autocomplete="current-password" autofocus>
       <div class="err" id="err"></div>
       <button class="btn ancho">Abrir</button>
+      <button type="button" class="btn sec ancho" id="b-olvido" style="margin-top:8px">🔑 He olvidado la contraseña</button>
     </form>`;
+  $('#b-olvido').onclick = () => formRecuperar();
   $('#f-entrar').onsubmit = async e => {
     e.preventDefault();
     const p = e.target.p.value, btn = e.target.querySelector('button');
     btn.disabled = true; btn.textContent = 'Abriendo…';
-    try { M.cargar(await ST.leerLocal(p)); C.setPassword(p); await entrar(); }
+    try { M.cargar(await ST.leerLocal(p)); C.setPassword(p); C.fijarRecuperacion(await ST.recLocal()); await entrar(); }
     catch (err) { $('#err').textContent = err.message === 'contraseña' ? 'Contraseña incorrecta.' : err.message; btn.disabled = false; btn.textContent = 'Abrir'; }
+  };
+}
+
+// Recuperar con la clave de recuperación: abre el cuaderno y obliga a poner una contraseña nueva
+async function formRecuperar() {
+  const rec = await ST.recLocal();
+  $('#bloqueo-sub').textContent = 'Recuperar el acceso';
+  $('#bloqueo-cuerpo').innerHTML = rec ? `
+    <form id="f-rec">
+      <p class="small">Escribe la <b>clave de recuperación</b> que guardaste (25 letras y números; los guiones dan igual).</p>
+      <label class="campo">Clave de recuperación</label>
+      <input name="c" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" style="font-family:monospace">
+      <label class="campo">Contraseña nueva (mínimo 8)</label><input type="password" name="n1" required minlength="8" autocomplete="new-password">
+      <label class="campo">Repítela</label><input type="password" name="n2" required minlength="8" autocomplete="new-password">
+      <div class="err" id="err"></div>
+      <button class="btn ancho">Recuperar y cambiar la contraseña</button>
+      <button type="button" class="btn sec ancho" id="b-volver" style="margin-top:8px">◀ Volver</button>
+    </form>` : `
+    <p class="small">Este dispositivo no tiene clave de recuperación: se crea en Ajustes › Seguridad cuando el cuaderno está abierto.</p>
+    <p class="small">Sin la contraseña ni la clave, los datos cifrados no se pueden abrir. Si en otro dispositivo (PC o móvil) sí recuerdas la contraseña, ábrelo allí.</p>
+    <button type="button" class="btn sec ancho" id="b-volver">◀ Volver</button>`;
+  $('#b-volver').onclick = () => formEntrar();
+  const f = $('#f-rec'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (f.n1.value !== f.n2.value) { $('#err').textContent = 'Las contraseñas nuevas no coinciden.'; return; }
+    const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Comprobando…';
+    try {
+      const vieja = await C.recuperarPass(rec, f.c.value);
+      M.cargar(await ST.leerLocal(vieja));
+      C.setPassword(f.n1.value);   // la clave de recuperación anterior deja de valer
+      await entrar(); await ST.guardarAhora({ forzarCopia: true });
+      toast('Contraseña cambiada. Crea ahora una clave de recuperación nueva.', 6000);
+      ACCIONES.crearRecuperacion();
+    } catch (err) { $('#err').textContent = err.message === 'codigo' ? 'La clave de recuperación no es correcta.' : err.message; btn.disabled = false; btn.textContent = 'Recuperar y cambiar la contraseña'; }
   };
 }
 
@@ -199,6 +236,8 @@ setInterval(() => { if (C.unlocked() && Date.now() - ultimaActividad > ajustes.b
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { ocultoDesde = Date.now(); if (C.unlocked() && ST.hayPendiente()) ST.guardarAhora(); }
   else if (ocultoDesde && C.unlocked() && Date.now() - ocultoDesde > ajustes.bloqueoMin * 60000) bloquear('Bloqueado por inactividad.');
+  // al volver al PC, trae lo que haya subido el móvil mientras tanto
+  else if (C.unlocked() && ST.esPC && ST.estado.permiso === 'granted') traerPC(false);
 });
 addEventListener('pagehide', () => { if (C.unlocked() && ST.hayPendiente()) ST.guardarAhora(); });
 async function bloquear(msg) { if (ST.hayPendiente()) await ST.guardarAhora(); $('#modal').open && $('#modal').close(); pantallaBloqueo(msg); }
@@ -222,6 +261,8 @@ function pintarEstado() {
   const i = infoEstado(); b.className = i.cls; b.textContent = i.txt; b.dataset.ir = i.ir;
 }
 ST.onEstado(pintarEstado);
+// El PC fusionó cambios que el móvil subió mientras estaba abierto (antes de guardar encima)
+ST.onEstado(() => { if (ST.fusionesFuera.n) { const n = ST.fusionesFuera.n; ST.fusionesFuera.n = 0; toast(`Incorporados ${n} cambios que llegaron de OneDrive (móvil) antes de guardar.`, 5000); if (!document.querySelector('#modal')?.open) pintar(); } });
 M.onChange(() => { ST.programarGuardado(); });
 
 const vistaActual = () => (location.hash.slice(1) || 'hoy').split('/')[0];
@@ -260,6 +301,13 @@ function pintar() {
   $('#nav a[data-v="tutoria"]')?.classList.toggle('hidden', !gruposCurso().some(g => g.tutoria) || ocultoRev());
   $('#vista').innerHTML = ocultoRev() && /^tut/.test(v) ? cabecera('Tutoría') + '<div class="card vacio">👁 Oculto en el modo revisión: datos confidenciales de tutoría.</div>' : fn(...args.map(decodeURIComponent));
   pintarEstado();
+  etiquetarIconos($('#vista'));
+}
+// Accesibilidad: un botón o enlace que solo muestra un icono o una letra se lee con su «title»
+const SOLO_ICONO = /^[^\p{L}]*\p{L}?[^\p{L}]*$/u;   // como mucho una letra: «F», «⚠️», «◀», «✏️»
+function etiquetarIconos(raiz) {
+  for (const b of raiz.querySelectorAll('button[title]:not([aria-label]), a[title]:not([aria-label])'))
+    if (SOLO_ICONO.test(b.textContent.trim())) b.setAttribute('aria-label', b.title);
 }
 function router() { pintar(); window.scrollTo(0, 0); }
 addEventListener('hashchange', router);
@@ -397,6 +445,7 @@ function avisos() {
   const out = [], e = ST.estado;
   if (ST.esPC && e.permiso === 'sin-carpeta') out.push(`<div class="aviso"><span>💾 Conecta la carpeta de OneDrive para guardar ahí tus datos y las copias automáticas.</span><button class="btn mini" data-act="conectar">Conectar</button></div>`);
   if (ST.esPC && e.permiso === 'prompt') out.push(`<div class="aviso"><span>🔐 Edge pide confirmar el acceso a la carpeta de OneDrive.</span><button class="btn mini" data-act="reconectar">Permitir</button></div>`);
+  if (!C.tieneRecuperacion() && !revision) out.push(`<div class="aviso"><span>🔑 Crea tu <b>clave de recuperación</b>: si olvidas la contraseña, es la única forma de abrir tus datos.</span><button class="btn mini" data-act="crearRecuperacion">Crear</button></div>`);
   if (!ST.esPC && e.pendienteEnviar) out.push(`<div class="aviso"><span>↑ Tienes cambios sin enviar a OneDrive. Comprueba que la app OneDrive tiene activa la cuenta de <b>Educacyl</b>.</span><button class="btn mini" data-act="enviar">Enviar</button></div>`);
   if (e.error) out.push(`<div class="aviso ko"><span>✕ ${h(e.error)}</span></div>`);
   const dDesc = ajustes.ultimaDescarga ? Math.floor((Date.now() - M.deIso(ajustes.ultimaDescarga)) / 864e5) : null;
@@ -908,21 +957,21 @@ function vLista(claseId, fecha, franja) {
   const filas = al.map(a => {
     const e = estado(a), ms = s.marcas?.[a.id] || [];
     return `<li class="al-fila ${e ? 'est-' + ESTADOS[e].cls : ''} ${a.noAcude ? 'no-acude' : ''}">
-      ${selLista ? `<label class="sel-chk"><input type="checkbox" class="sel-al" value="${a.id}"></label>` : ''}
+      ${selLista ? `<label class="sel-chk"><input type="checkbox" class="sel-al" value="${a.id}" aria-label="Marcar a ${h(nombreAl(a))}"></label>` : ''}
       <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, varios)}${h(nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}${a.noAcude ? ' <span class="chip alerta" title="No acude nunca a clase: se le pone falta al pasar lista">🚫 No acude</span>' : ''}</span>
       <span class="botones">
-        ${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls} ${e === k ? 'on' : ''}" data-act="asis" data-al="${a.id}" data-k="${k}" title="${ESTADOS[k].txt}">${k}</button>`).join('')}
-        ${e === 'R' ? `<input type="number" class="min-ret" data-al="${a.id}" min="1" max="60" inputmode="numeric" placeholder="min" title="Minutos de retraso (opcional)" value="${s.retrasos?.[a.id] ?? ''}">` : ''}
+        ${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls} ${e === k ? 'on' : ''}" data-act="asis" data-al="${a.id}" data-k="${k}" title="${ESTADOS[k].txt}" aria-label="${ESTADOS[k].txt}: ${h(nombreAl(a))}" aria-pressed="${e === k}">${k}</button>`).join('')}
+        ${e === 'R' ? `<input type="number" class="min-ret" data-al="${a.id}" min="1" max="60" inputmode="numeric" placeholder="min" title="Minutos de retraso (opcional)" aria-label="Minutos de retraso de ${h(nombreAl(a))}" value="${s.retrasos?.[a.id] ?? ''}">` : ''}
         <span class="sep"></span>
-        ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca ${ms.includes(k) ? 'on' : ''}" data-act="marca" data-al="${a.id}" data-k="${k}" title="${m.txt}">${m.ico}</button>`).join('')}
-        ${(n => `<button class="b-marca b-inc ${n ? 'on' : ''}" data-act="incLista" data-al="${a.id}" title="Incidencia de convivencia${n ? ' (' + n + ' en esta clase)' : ''}">⚠️${n > 1 ? n : ''}</button>`)(INC.deHoy(a.id, cl.id, fecha, franja).length)}
+        ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca ${ms.includes(k) ? 'on' : ''}" data-act="marca" data-al="${a.id}" data-k="${k}" title="${m.txt}" aria-label="${m.txt}: ${h(nombreAl(a))}" aria-pressed="${ms.includes(k)}">${m.ico}</button>`).join('')}
+        ${(n => `<button class="b-marca b-inc ${n ? 'on' : ''}" data-act="incLista" data-al="${a.id}" title="Incidencia de convivencia${n ? ' (' + n + ' en esta clase)' : ''}" aria-label="Incidencia de convivencia: ${h(nombreAl(a))}${n ? ', ' + n + ' anotadas' : ''}">⚠️${n > 1 ? n : ''}</button>`)(INC.deHoy(a.id, cl.id, fecha, franja).length)}
       </span></li>`;
   }).join('');
   const ctx = `data-clase="${cl.id}" data-fecha="${fecha}" data-franja="${franja}"`;
   const barra = selLista ? `<div class="card barra-varios no-imprimir"><div class="fila" style="flex-wrap:wrap;gap:6px"><b>Marcados:</b>
       <button class="btn mini sec" data-act="selTodos" data-v="1">Todos</button><button class="btn mini sec" data-act="selTodos" data-v="0">Ninguno</button>
-      <span class="sep"></span>${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls}" data-act="asisVarios" data-k="${k}" title="${ESTADOS[k].txt} a los marcados">${k}</button>`).join('')}
-      ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca" data-act="marcaVarios" data-k="${k}" title="${m.txt} a los marcados">${m.ico}</button>`).join('')}
+      <span class="sep"></span>${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls}" data-act="asisVarios" data-k="${k}" title="${ESTADOS[k].txt} a los marcados" aria-label="${ESTADOS[k].txt} a los marcados">${k}</button>`).join('')}
+      ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca" data-act="marcaVarios" data-k="${k}" title="${m.txt} a los marcados" aria-label="${m.txt} a los marcados">${m.ico}</button>`).join('')}
       <button class="btn mini sec" data-act="asisVarios" data-k="" title="Quitar falta, retraso o justificada a los marcados">✓ Presentes</button></div>
       <p class="muted small">Marca las casillas y pulsa F, R, J o una actitud: se aplica a todos los marcados a la vez.</p></div>` : '';
   return cabecera(`🙋 ${h(cl.corto || cl.nombre)}`, '', '#hoy') + `
@@ -1126,6 +1175,11 @@ function vAjustes() {
     </div>` : ''}
     <h2 class="sec-aj">🔐 Seguridad y datos</h2>
     ${privTarjeta()}
+    <div class="card"><h2>🔑 Clave de recuperación</h2>
+      <p class="small">${C.tieneRecuperacion() ? '✅ Creada. Con ella puedes recuperar el acceso si olvidas la contraseña (pantalla de entrada › «He olvidado la contraseña»).' : '⚠️ <b>Sin clave de recuperación.</b> Si olvidas la contraseña, los datos no se pueden abrir.'}</p>
+      <button class="btn mini ${C.tieneRecuperacion() ? 'sec ' : ''}no" data-act="crearRecuperacion">🔑 ${C.tieneRecuperacion() ? 'Crear una nueva (anula la anterior)' : 'Crear clave de recuperación'}</button>
+      <p class="muted small">Guárdala en papel o en un gestor de contraseñas, nunca en el mismo OneDrive. Al cambiar la contraseña hay que crear otra. Va dentro de cada archivo cifrado: también sirve en el móvil tras sincronizar.</p>
+    </div>
     <div class="card"><h2>🔐 Seguridad</h2>
       <label class="campo">Bloquear tras</label>
       <select id="sel-bloqueo">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === ajustes.bloqueoMin ? 'selected' : ''}>${m} minutos sin uso</option>`).join('')}</select>
@@ -1636,7 +1690,26 @@ const ACCIONES = {
     if (!r) return;
     try { await ST.leerLocal(r.a); } catch { return toast('La contraseña actual no es correcta.'); }
     if (r.n1 !== r.n2) return toast('Las contraseñas nuevas no coinciden.');
+    const tenia = C.tieneRecuperacion();
     C.setPassword(r.n1); await ST.guardarAhora({ forzarCopia: true }); toast('Contraseña cambiada.');
+    if (tenia) { toast('La clave de recuperación anterior ya no sirve: crea una nueva.', 6000); return ACCIONES.crearRecuperacion(); }
+    pintar();
+  },
+  async crearRecuperacion() {
+    if (C.tieneRecuperacion() && !confirm('Se creará una clave nueva y la anterior dejará de servir. ¿Seguir?')) return;
+    const codigo = await C.crearRecuperacion();
+    await ST.guardarAhora({ forzarCopia: true });
+    const r = await modal(`<h2>🔑 Tu clave de recuperación</h2>
+      <p class="small">Si olvidas la contraseña, esta clave abre el cuaderno. <b>Solo se muestra ahora.</b></p>
+      <p style="font-family:monospace;font-size:1.25em;text-align:center;letter-spacing:1px;padding:12px;border:2px dashed var(--borde, #999);border-radius:8px;user-select:all">${codigo}</p>
+      <ul class="small"><li>Apúntala en papel y guárdala en casa, o en un gestor de contraseñas.</li><li>No la guardes en OneDrive ni en el móvil junto al cuaderno.</li><li>Quien tenga la clave y tus archivos puede abrir el cuaderno: trátala como la contraseña.</li></ul>
+      <label class="check"><input type="checkbox" name="ok" required> La he guardado en un lugar seguro</label>
+      ${botonesModal('Hecho', '<button class="btn sec" value="imprimir" formnovalidate style="margin-right:auto">🖨 Imprimir</button>')}`);
+    if (r?._accion === 'imprimir') {
+      const w = window.open('', '_blank', 'width=600,height=400');
+      if (w) { w.document.write(`<title>Clave de recuperación</title><body style="font-family:sans-serif;padding:24px"><h2>Cuaderno del profesor · clave de recuperación</h2><p>Creada el ${fechaCorta(M.iso(new Date()))}.</p><p style="font-family:monospace;font-size:20px;border:2px dashed #555;padding:12px;text-align:center">${codigo}</p><p>Guárdala en un lugar seguro. Sirve para recuperar el acceso si olvidas la contraseña.</p></body>`); w.document.close(); w.print(); }
+    }
+    pintar();
   },
   bloquear() { bloquear('Cuaderno bloqueado.'); },
   async descargar() { if (ST.esPC) await ST.descargarCopia(); else if (!(await copiaMovil())) return; ajustes.ultimaDescarga = M.iso(new Date()); await kvSet('ajustes', ajustes); pintar(); },

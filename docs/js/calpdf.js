@@ -98,8 +98,9 @@ function desdeOrden(t) {
 }
 
 // Propuesta de calendario a partir del PDF
-export async function leerCalendarioPdf(file) {
-  const t = await textoPdf(file);
+export async function leerCalendarioPdf(file) { return deTexto(await textoPdf(file), file.name); }
+// Igual, a partir del texto ya extraído (lo usan las pruebas)
+export function deTexto(t, nombre = '') {
   if (!/\d/.test(t)) throw new Error('El PDF no tiene texto (¿es una imagen escaneada?).');
   const ev = eventosResumen(t);
   const r = ev.length >= 5 ? desdeEventos(ev) : desdeOrden(t);
@@ -112,7 +113,7 @@ export async function leerCalendarioPdf(file) {
   const falta = [['inicio', r.inicio], ['fin de ESO', r.fin.ESO], ['fin de 1.º Bach', r.fin.BACH1], ['fin de 2.º Bach', r.fin.BACH2]].filter(x => !x[1]).map(x => x[0]);
   if (falta.length) r.avisos.push('No encuentro: ' + falta.join(', ') + '.');
   const am = t.match(/(20\d\d)\s*[-/]\s*(20\d\d)/);
-  r.fuente = `Calendario escolar ${am ? am[1] + '-' + am[2] : ''} de la Junta (PDF: ${file.name})`.replace('  ', ' ');
+  r.fuente = `Calendario escolar ${am ? am[1] + '-' + am[2] : ''} de la Junta (PDF: ${nombre})`.replace('  ', ' ');
   r.encontrados = (r.inicio ? 1 : 0) + Object.keys(r.fin).length + r.noLectivos.length;
   return r;
 }

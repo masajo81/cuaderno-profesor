@@ -1,7 +1,7 @@
 // Guardado: copia local cifrada (IndexedDB) + OneDrive.
 // PC (Edge/Chrome): escribe directamente en la carpeta sincronizada de OneDrive.
 // Móvil: "Traer de OneDrive" (abrir archivo) y "Enviar a OneDrive" (compartir).
-import { encrypt, decrypt } from './crypto.js';
+import { encrypt, decrypt, recDe, tieneRecuperacion, fijarRecuperacion } from './crypto.js';
 import { kvGet, kvSet, kvDel } from './db.js';
 import { S, COLS, fusionar, huella } from './model.js';
 
@@ -26,6 +26,10 @@ const emitir = () => subs.forEach(fn => fn(estado));
 // ---------- local ----------
 export const hayDatosLocales = async () => !!(await kvGet('datos'));
 export async function leerLocal(pass) { const t = await kvGet('datos'); return t ? decrypt(t, pass) : null; }
+// Clave de recuperación guardada con los datos de este dispositivo (se lee sin contraseña)
+export async function recLocal() { return recDe(await kvGet('datos')); }
+// Si este dispositivo no tiene clave de recuperación, adopta la del archivo (solo si se abrió con la misma contraseña)
+const adoptarRec = (txt, mismaPass) => { if (mismaPass && !tieneRecuperacion()) fijarRecuperacion(recDe(txt)); };
 async function guardarLocal() {
   await kvSet('datos', await encrypt(S));
   // pequeñas copias locales rotativas (por si acaso)
@@ -80,19 +84,34 @@ export async function traerDeCarpeta(pedirPass) {
   for await (const [n, h] of datos.entries()) if (h.kind === 'file' && /^cuaderno.*\.txt$/i.test(n)) nombres.push(n);
   let total = 0;
   for (const n of nombres) {
-    let obj;
+    let obj, misma = true;
     const txt = await leerTexto(datos, n);
     try { obj = await decrypt(txt); }
     catch (e) {
       if (e.message !== 'contraseña' || !pedirPass) throw new Error(`${n}: ${e.message === 'contraseña' ? 'otra contraseña' : e.message}`);
       const p = await pedirPass(n); if (!p) continue;
-      obj = await decrypt(txt, p);
+      obj = await decrypt(txt, p); misma = false;
     }
+    adoptarRec(txt, misma);
     total += fusionar(obj);
     if (n.toLowerCase() !== ARCHIVO) await datos.removeEntry(n);
   }
+  ultMod = await modArchivo(datos);
   return total;
 }
+
+// ---------- Protección contra sobrescribir ----------
+// Fecha (lastModified) de datos/cuaderno.txt la última vez que este PC lo leyó o lo escribió.
+// Si antes de guardar el archivo es distinto (lo subió el móvil mientras el PC estaba abierto) o hay
+// duplicados de OneDrive, se fusionan primero: así el PC nunca pisa cambios que no ha leído.
+let ultMod = null;
+async function modArchivo(dir) { try { return (await (await dir.getFileHandle(ARCHIVO)).getFile()).lastModified; } catch { return null; } }
+async function hayCambiosFuera(dir) {
+  for await (const [n, h] of dir.entries()) if (h.kind === 'file' && /^cuaderno.*\.txt$/i.test(n) && n.toLowerCase() !== ARCHIVO) return true;
+  const m = await modArchivo(dir);
+  return m != null && m !== ultMod;   // sin lectura previa (ultMod null) también se fusiona antes: no hace daño
+}
+export const fusionesFuera = { n: 0 };   // cambios incorporados así (la app lo avisa)
 
 export async function leerConfig(prefijo) {
   if (!listo()) return null;
@@ -131,8 +150,15 @@ export async function guardarAhora({ forzarCopia = false } = {}) {
     try {
       await guardarLocal();
       if (listo()) {
+        const dir = await sub('datos');
+        if (await hayCambiosFuera(dir)) {
+          // sin pedir contraseña: si el archivo nuevo tiene otra, no se pisa (lanza error y se avisa)
+          const n = await traerDeCarpeta(null);
+          if (n) { fusionesFuera.n += n; await guardarLocal(); }
+        }
         const texto = await encrypt(S);
-        await escribir(await sub('datos'), ARCHIVO, texto);
+        await escribir(dir, ARCHIVO, texto);
+        ultMod = await modArchivo(dir);
         if (forzarCopia || !copiaSesion || Date.now() - (estado.ultimaCopia?.getTime() || 0) > CADA_COPIA_MS) { await copiaSeguridad(texto); copiaSesion = true; }
       } else if (!esPC) {
         estado.pendienteEnviar = huella() !== huellaSync;
@@ -157,13 +183,14 @@ function tieneNovedades(obj) {
 }
 export async function importarArchivo(file, pedirPass) {
   const txt = await file.text();
-  let obj;
+  let obj, misma = true;
   try { obj = await decrypt(txt); }
   catch (e) {
     if (e.message !== 'contraseña') throw e;
     const p = await pedirPass(file.name); if (!p) return null;
-    obj = await decrypt(txt, p);
+    obj = await decrypt(txt, p); misma = false;
   }
+  adoptarRec(txt, misma);
   const antes = huella();
   const n = fusionar(obj);
   // Si el móvil no tiene nada que el archivo no tenga ya, no hay nada pendiente de enviar.
