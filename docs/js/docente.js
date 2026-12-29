@@ -1,6 +1,7 @@
 // Evaluación de la práctica docente (por clase y trimestre, con los datos del cuaderno ya puestos)
 // y materias pendientes de cursos anteriores (plan de recuperación, pruebas, entregas y estado).
 import * as M from './model.js';
+import { cursoId } from './estado.js';
 import { cabeceraDoc } from './centro.js';
 import * as EV from './evaluacion.js';
 import * as CU from './curriculo.js';
@@ -190,6 +191,12 @@ export function avisosHoy(f = hoy()) {
 const NIVELES = ['1.º ESO', '2.º ESO', '3.º ESO', '4.º ESO', '1.º Bachillerato'];
 // Materias pendientes más habituales en el desplegable; «Otra…» deja escribir cualquiera
 const MAT_PEND = ['Geografía e Historia · 1.º ESO', 'Geografía e Historia · 2.º ESO', 'Geografía e Historia · 3.º ESO', 'Historia del Mundo Contemporáneo · 1.º Bachillerato'];
+// Plan de recuperación del Departamento (programación 2026-27, apartado de pendientes). Se rellena solo y se puede editar.
+const PLAN_DEPTO = {
+  plan: 'Dos entregas durante el curso de las actividades del dossier que indique el departamento (los temas se dividen en dos partes).\nDos pruebas sobre las actividades de cada parte.\nSi no se supera así: prueba de todos los contenidos del curso pendiente en la fecha que fije Jefatura de Estudios (hacia mayo).\nSi tampoco se supera: prueba extraordinaria de finales de junio, en la fecha que fije el centro.',
+  criterios: 'En cada parte: prueba 60 % y actividades 40 %.\nSe supera con un 5 de media entre las dos partes, aunque una de ellas esté suspensa.',
+  fechas: ' | entrega | Actividades del dossier · 1.ª parte |\n | examen | Prueba · 1.ª parte |\n | entrega | Actividades del dossier · 2.ª parte |\n | examen | Prueba · 2.ª parte |'
+};
 const ACCIONES = {
   pdTrim({ e }) { trimPD = Number(e); X.pintar(); },
   async pdEditar({ clase, e }) {
@@ -219,14 +226,18 @@ const ACCIONES = {
       <input name="materia" id="pend-otra" value="${X.h(p.materia && !MAT_PEND.includes(p.materia) ? p.materia : '')}" placeholder="Por ejemplo: Geografía e Historia · 4.º ESO" style="margin-top:6px">
       <div class="fila"><div><label class="campo">Responsable</label><select name="responsable"><option value="yo" ${p.responsable !== 'otro' ? 'selected' : ''}>Yo</option><option value="otro" ${p.responsable === 'otro' ? 'selected' : ''}>Otro profesor/a</option></select></div>
         <div style="flex:1"><label class="campo">Nombre (si es otro)</label><input name="profesor" value="${X.h(p.profesor || '')}"></div></div>
-      <label class="campo">Plan de trabajo</label><textarea name="plan" rows="3" placeholder="Cuadernillo de actividades por unidades; entrega en dos partes; examen de los contenidos mínimos…">${X.h(p.plan || '')}</textarea>
-      <label class="campo">Criterios de calificación</label><textarea name="criterios" rows="2" placeholder="Actividades 40 % · examen 60 %. Se supera con 5.">${X.h(p.criterios || '')}</textarea>
+      <label class="campo">Plan de trabajo</label><textarea name="plan" rows="3" placeholder="Ejemplo: cuadernillo de actividades por unidades; entrega en dos partes; examen de los contenidos mínimos…">${X.h(p.plan || '')}</textarea>
+      <label class="campo">Criterios de calificación</label><textarea name="criterios" rows="2" placeholder="Ejemplo: actividades 40 % · examen 60 %. Se supera con 5.">${X.h(p.criterios || '')}</textarea>
       <label class="campo">Pruebas y entregas (una por línea: fecha | examen o entrega | nombre | nota)</label><textarea name="fechas" rows="3" placeholder="2027-01-20 | entrega | Cuadernillo 1.ª parte | 6,5&#10;2027-04-15 | examen | Examen final |">${X.h(fechas)}</textarea>
+      <div class="fila" style="margin-top:6px"><button type="button" class="btn mini sec" id="pend-rellenar">📋 Rellenar con el plan del departamento</button><span class="muted small">El texto gris es solo un ejemplo: escribe o pulsa el botón.</span></div>
       <div class="fila"><div><label class="campo">Nota final</label><input name="notaFinal" value="${X.h(p.notaFinal ?? '')}" style="width:80px" placeholder="auto"></div>
         <div style="flex:1"><label class="campo">Estado</label><select name="estado">${Object.entries(ESTADO).map(([k, t]) => `<option value="${k}" ${(p.estado || 'curso') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
       <label class="check"><input type="checkbox" name="informada" ${p.informada ? 'checked' : ''}> La familia ha recibido el plan</label>
       ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`, { onOpen: f => { const s = f.querySelector('#pend-al'), l = f.querySelector('#pend-libre'), ver = () => { l.style.display = s.value ? 'none' : ''; l.querySelector('[name=libreNombre]').required = !s.value; }; s.addEventListener('change', ver); ver();
-      const ms = f.querySelector('#pend-mat'), mo = f.querySelector('#pend-otra'), verM = () => { mo.style.display = ms.value === 'otra' ? '' : 'none'; mo.required = ms.value === 'otra'; }; ms.addEventListener('change', verM); verM(); } });
+      const ms = f.querySelector('#pend-mat'), mo = f.querySelector('#pend-otra'), verM = () => { mo.style.display = ms.value === 'otra' ? '' : 'none'; mo.required = ms.value === 'otra'; }; ms.addEventListener('change', verM); verM();
+      const rellenar = (todo) => { for (const k of ['plan', 'criterios', 'fechas']) if (todo || !f[k].value.trim()) f[k].value = PLAN_DEPTO[k]; };
+      f.querySelector('#pend-rellenar').onclick = () => { if (['plan', 'criterios', 'fechas'].some(k => f[k].value.trim()) && !confirm('¿Sustituir el plan, los criterios y las pruebas por los del departamento?')) return; rellenar(true); };
+      if (!id && EV.pesosDeSerie(cursoId)) rellenar(false); } });
     if (!r) return;
     if (r._accion === 'borrar') { if (confirm('¿Borrar esta materia pendiente?')) M.borrar('pendientes', id); return X.pintar(); }
     const fs = (r.fechas || '').split('\n').map(l => l.split('|').map(s => s.trim())).filter(x => x[0] || x[2]).map(([fecha, tipo, nombre, nota]) => ({ fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : '', tipo: /exam/i.test(tipo || '') ? 'examen' : 'entrega', nombre: nombre || '', nota: nota ?? '' }));

@@ -1,6 +1,6 @@
 // Estado compartido de la sesión. Para cambiarlo desde otro módulo, usar los set….
 
-export const VERSION = '0.31.3 · Pendientes con desplegable';
+export const VERSION = '0.31.4 · Plan de pendientes autorrellenado';
 export const ocultoRev = () => !!revision?.ocultar;
 export let cursoId = null;
 export const setCurso = v => { cursoId = v; };
