@@ -13,7 +13,7 @@ export function zip(archivos, tipo = 'application/vnd.openxmlformats-officedocum
   const partes = [], central = []; let off = 0;
   const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
   for (const [nombre, texto] of archivos) {
-    const nb = enc.encode(nombre), d = enc.encode(texto), crc = crc32(d);
+    const nb = enc.encode(nombre), d = typeof texto === "string" ? enc.encode(texto) : texto, crc = crc32(d);
     const comun = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(d.length), ...u32(d.length), ...u16(nb.length), ...u16(0)];
     const loc = new Uint8Array([...u32(0x04034b50), ...comun]);
     partes.push(loc, nb, d);

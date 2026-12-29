@@ -16,7 +16,7 @@ import * as PAQ from './paquetes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.19.0 · Cuestionario inicial del alumnado';
+const VERSION = '0.20.0 · Actas de reuniones y cuestionario para imprimir';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -1523,7 +1523,7 @@ function aplicarHorario(cfg) {
   Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
   Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
   S.conectar({ importarActa: T.ACCIONES.importarActa });
-  const RE = REU.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, curso });
+  const RE = REU.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, curso, elegirArchivo });
   Object.assign(VISTAS, RE.VISTAS); Object.assign(SECCION, RE.SECCION); Object.assign(ACCIONES, RE.ACCIONES); AVISOS_HOY.push(RE.avisosHoy);
   if (T.avisosHoy) AVISOS_HOY.push(T.avisosHoy);
   const SG = SEG.instalar({ tabsInf: v => INF.tabsInformes(v), h, cabecera, fechaCorta, clasesCurso, alumnosClase, statsAlumno, cursoId: () => cursoId, nombreAl, fmt, clsNota, gruposCurso, alumnosDe, pintar });

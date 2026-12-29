@@ -108,7 +108,7 @@ async function inflar(bytes) {
   const s = new Blob([bytes]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
-async function leerZip(buf) {
+export async function leerZip(buf) {
   const v = new DataView(buf), u8 = new Uint8Array(buf);
   let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) throw new Error('No es un archivo Excel (.xlsx).');
