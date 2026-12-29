@@ -20,7 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 
-const VERSION = '0.24.0 · Escala de calificacion y decision de suspender';
+const VERSION = '0.24.1 · Movil: enviar y copia en dos pasos';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -590,6 +590,27 @@ const RENDER_EXTRA_CLASE = { notas: vNotas, prog: vProgramacion };
 let evSel = 1;
 const fmt = n => n == null ? '' : String(EV.r2(n)).replace('.', ',');
 const clsNota = n => n == null ? '' : !EV.aprueba(n) ? 'n-f' : n >= EV.escala().SB ? 'n-sb' : '';
+const copiaMovil = async () => { toast('Preparando la copia cifrada…'); return entregarArchivo(await ST.prepararCopia(), { titulo: '🗄️ Copia cifrada', ayuda: 'Guárdala fuera del móvil: <b>Compartir</b> y elige OneDrive (otra carpeta que no sea «datos»), Drive o correo; o <b>Descargar</b>. Solo se abre con tu contraseña.' }); };
+// Entrega un archivo ya preparado: «Compartir» (OneDrive) o «Descargar», cada uno con su propio toque.
+async function entregarArchivo(file, { titulo, ayuda }) {
+  const url = URL.createObjectURL(file), share = ST.puedeCompartir(file); let hecho = '';
+  await modal(`<h2>${titulo}</h2><p class="small">${ayuda}</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin:12px 0">
+      ${share ? '<button type="button" class="btn" id="ent-comp">📤 Compartir · elige OneDrive</button>' : ''}
+      <a class="btn sec" id="ent-desc" href="${url}" download="${h(file.name)}" style="text-align:center;text-decoration:none">⬇ Descargar el archivo</a>
+    </div>
+    <p class="small" id="ent-est"></p>
+    <div class="acciones"><button class="btn sec" value="cancel">Cerrar</button></div>`, { libre: true, onOpen: f => {
+    const est = t => { f.querySelector('#ent-est').textContent = t; };
+    f.querySelector('#ent-comp')?.addEventListener('click', async () => {
+      try { await navigator.share({ files: [file], title: file.name }); hecho = 'compartido'; est('✅ Compartido. Comprueba en OneDrive que está en la carpeta «datos» y cierra.'); }
+      catch (e) { est(e.name === 'AbortError' ? 'Cancelado.' : 'No se pudo compartir. Usa «Descargar».'); }
+    });
+    f.querySelector('#ent-desc').addEventListener('click', () => { if (!hecho) hecho = 'descargado'; est('⬇ Descargado en «Descargas». Ábrelo desde la app OneDrive con «Subir».'); });
+  } });
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+  return hecho;
+}
 // Calificación con la decisión del profesor: entre el aprobado de la escala (4,6) y 5 puede suspender
 function celdaDecision(clId, ev, alId, info) {
   const c = EV.CALIF(info.nota), d = `data-act="decidir" data-clase="${h(clId)}" data-e="${ev}" data-al="${alId}"`;
@@ -1580,8 +1601,11 @@ const ACCIONES = {
     } catch (e) { toast(e.message === 'contraseña' ? 'Contraseña incorrecta.' : 'No se pudo abrir: ' + e.message, 5000); }
   },
   async enviar() {
-    const r = await ST.exportarArchivo();
-    toast(r === 'compartido' ? 'Enviado. Comprueba que se guardó en la carpeta datos.' : r === 'descargado' ? 'Descargado en «Descargas». Súbelo a OneDrive › datos y pulsa «Ya lo he subido».' : 'Cancelado.', 5000);
+    if (ST.esPC) { const r = await ST.exportarArchivo(); toast(r === "compartido" ? "Enviado." : r === "descargado" ? "Descargado en «Descargas»." : "Cancelado.", 5000); return router(); }
+    toast("Preparando el archivo cifrado…");
+    const r = await entregarArchivo(await ST.prepararEnvio(), { titulo: "⬆ Enviar a OneDrive", ayuda: "1) Pulsa <b>Compartir</b> y elige <b>OneDrive</b> (cuenta de Educacyl). 2) Guárdalo en la carpeta <b>datos</b>, sustituyendo el anterior <b>cuaderno.txt</b>. Si OneDrive no aparece, pulsa <b>Descargar</b> y súbelo desde la app OneDrive." });
+    if (r === "compartido") await ST.marcarEnviado();
+    if (r === "descargado") toast("Cuando lo subas a OneDrive › datos, pulsa «Ya lo he subido».", 6000);
     router();
   },
   async yaEnviado() { await ST.marcarEnviado(); router(); },
@@ -1599,7 +1623,7 @@ const ACCIONES = {
     C.setPassword(r.n1); await ST.guardarAhora({ forzarCopia: true }); toast('Contraseña cambiada.');
   },
   bloquear() { bloquear('Cuaderno bloqueado.'); },
-  async descargar() { await ST.descargarCopia(); ajustes.ultimaDescarga = M.iso(new Date()); await kvSet('ajustes', ajustes); pintar(); },
+  async descargar() { if (ST.esPC) await ST.descargarCopia(); else if (!(await copiaMovil())) return; ajustes.ultimaDescarga = M.iso(new Date()); await kvSet('ajustes', ajustes); pintar(); },
   async revEntrar() {
     const r = await modal(`<h2>👁 Modo revisión</h2><p class="small">Todo se puede ver y descargar; nada se puede cambiar. Para salir hace falta la contraseña.</p>
       <label class="check"><input type="checkbox" name="ocultar" checked> Ocultar tutoría y atención a la diversidad (datos confidenciales)</label>${botonesModal('Activar')}`, { libre: true });
@@ -1656,7 +1680,7 @@ function aplicarHorario(cfg) {
   Object.assign(VISTAS, DC.VISTAS); Object.assign(SECCION, DC.SECCION); Object.assign(ACCIONES, DC.ACCIONES); FICHA_EXTRA.push(DC.FICHA); AVISOS_HOY.push(DC.avisosHoy); pendTarjeta = DC.tarjetaClases;
   const PV = PRIV.instalar({ h, cabecera, fechaCorta, modal, botonesModal, toast, pintar, curso, cursoId: () => cursoId, bloqueoMin: () => ajustes.bloqueoMin,
     activarCurso: async c => { cursoId = c; await kvSet('cursoActivo', c); },
-    copiaAntes: async () => { if (ST.esPC && ST.estado.permiso === 'granted') await ST.guardarAhora({ forzarCopia: true }); else await ST.descargarCopia(); } });
+    copiaAntes: async () => { if (ST.esPC && ST.estado.permiso === 'granted') await ST.guardarAhora({ forzarCopia: true }); else await copiaMovil(); } });
   Object.assign(VISTAS, PV.VISTAS); Object.assign(SECCION, PV.SECCION); Object.assign(ACCIONES, PV.ACCIONES); privTarjeta = PV.tarjeta;
 }
 

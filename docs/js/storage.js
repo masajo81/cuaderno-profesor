@@ -191,5 +191,15 @@ export async function descargarCopia() {
   const d = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([await encrypt(S)], { type: 'text/plain' }));
-  a.download = `cuaderno_copia_${d}.txt`; a.click();
+  a.download = `cuaderno_copia_${d}.txt`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+
+// En el móvil, compartir y descargar solo funcionan justo después de un toque: primero se prepara
+// el archivo cifrado y luego el profesor pulsa «Compartir» o «Descargar» (ver entregarArchivo en app.js).
+export async function prepararEnvio() { await guardarAhora(); return new File([await encrypt(S)], ARCHIVO, { type: 'text/plain' }); }
+export async function prepararCopia() {
+  const d = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  return new File([await encrypt(S)], `cuaderno_copia_${d}.txt`, { type: 'text/plain' });
+}
+export const puedeCompartir = f => { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch { return false; } };
