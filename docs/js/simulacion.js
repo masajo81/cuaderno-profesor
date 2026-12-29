@@ -5,7 +5,7 @@ import * as M from './model.js';
 import * as CU from './curriculo.js';
 
 // Días no lectivos supuestos (calendario escolar CyL 2026-27 sin confirmar).
-export const FESTIVOS_SUPUESTOS = ['2026-10-12', '2026-11-02', '2026-12-07', '2026-12-08'];
+export const FESTIVOS_SUPUESTOS = ['2026-10-12', '2026-10-30', '2026-11-02', '2026-12-07', '2026-12-08'];  // oficiales (Orden EDU/478/2026) hasta Navidad
 
 // Actividades propuestas para las sesiones intermedias de cada unidad (se van alternando).
 const ACTIVIDADES = {
@@ -56,8 +56,8 @@ export function borrarSimulacion() {
 export function simular(cursoId, hoy, fechasExamen = {}) {
   borrarSimulacion();
   const curso = M.get('cursos', cursoId);
-  const inicio = curso?.inicio || '2026-09-14';
-  for (const f of FESTIVOS_SUPUESTOS) M.put('calendario', { id: 'sim|' + f, fecha: f, tipo: 'festivo', nombre: 'No lectivo (supuesto)', sim: true }, { silencioso: true });
+  const inicio = '2026-09-15';  // inicio oficial de clases en ESO y Bachillerato
+  for (const f of FESTIVOS_SUPUESTOS) M.put('calendario', { id: 'sim|' + f, fecha: f, tipo: 'festivo', nombre: 'No lectivo', sim: true }, { silencioso: true });
   const festivos = new Set(FESTIVOS_SUPUESTOS);
   const res = [];
   for (const cl of M.all('clases', c => c.curso === cursoId)) {

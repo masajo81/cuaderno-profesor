@@ -8,14 +8,18 @@ import * as CU from './curriculo.js';
 let X;
 let claseCal = '';      // '' = todas
 
-// Calendario escolar supuesto de Castilla y León 2026-27 (Valladolid). Se confirma con el oficial.
+// Calendario escolar oficial de Castilla y León 2026-27: ORDEN EDU/478/2026 (BOCYL 28/05/2026),
+// fiestas laborales 2027 (Decreto 7/2026) y fiesta local de Valladolid (San Pedro Regalado, 13 de mayo).
 export const NO_LECTIVOS = [
-  ['2026-10-12', 'Fiesta Nacional'], ['2026-11-02', 'Todos los Santos (traslado)'], ['2026-12-07', 'No lectivo'], ['2026-12-08', 'Inmaculada'],
-  ['2026-12-23', 'Navidad', '2027-01-07'], ['2027-02-15', 'Carnaval', '2027-02-16'], ['2027-03-22', 'Semana Santa', '2027-03-29'],
-  ['2027-04-23', 'Día de Castilla y León'], ['2027-05-13', 'San Pedro Regalado (local)']
+  ['2026-10-12', 'Fiesta Nacional'], ['2026-10-30', 'Día del Docente'], ['2026-11-02', 'Todos los Santos (traslado)'],
+  ['2026-12-07', 'Festivo escolar'], ['2026-12-08', 'Inmaculada'],
+  ['2026-12-23', 'Navidad', '2027-01-10'], ['2027-02-08', 'Carnaval', '2027-02-09'], ['2027-03-20', 'Semana Santa', '2027-03-30'],
+  ['2027-04-23', 'Día de Castilla y León'], ['2027-05-13', 'San Pedro Regalado (fiesta local de Valladolid)']
 ];
-const TRIM = [{ n: 1, fin: '2026-12-22' }, { n: 2, fin: '2027-03-19' }, { n: 3, fin: '2027-06-18' }];
-const FIN_2BACH = '2027-05-21';
+// Inicio de clases (ESO y Bachillerato) y fin por etapa
+export const INICIO_LECTIVO = '2026-09-15';
+export const FIN_LECTIVO = { ESO: '2027-06-24', BACH1: '2027-06-17', BACH2: '2027-05-21' };
+const TRIM = [{ n: 1, fin: '2026-12-22' }, { n: 2, fin: '2027-03-19' }, { n: 3, fin: '2027-06-24' }];
 const EXAMEN_CADA = { GEH: 1, HMC: 2, HART: 2 };
 // Ajustes del profesor a la programación (sesiones) y unidades de cierre con fecha propia: repaso y desconexión
 const FINALES = { HART: { 11: { sesiones: 7 }, 16: { sesiones: 4 }, 17: { sesiones: 5 }, 18: { sesiones: 5 }, 19: { sesiones: 5 }, 20: { sesiones: 2, desde: '2027-05-17', titulo: 'Las mujeres en la Historia del Arte' }, 21: { resto: true } } };
@@ -32,13 +36,16 @@ function noLectivos() {
   for (const c of M.all('calendario', c => c.tipo === 'festivo')) s.set(c.fecha, c.nombre || 'No lectivo');
   return s;
 }
-const finDe = cl => /2º\s*Bach|HART/i.test(cl.nombre + ' ' + (M.get('materias', cl.materia)?.codigo || '')) ? FIN_2BACH : (X.curso()?.fin || TRIM[2].fin);
+const finDe = cl => { const t = cl.nombre + ' ' + (M.get('materias', cl.materia)?.codigo || '');
+  return /2º\s*Bach|HART/i.test(t) ? FIN_LECTIVO.BACH2 : /Bach|HMC/i.test(t) ? FIN_LECTIVO.BACH1 : FIN_LECTIVO.ESO; };
+// Nombre del día no lectivo (oficial o añadido en el calendario) o null
+export const noLectivo = f => noLectivos().get(f) || null;
 const trimDe = f => (TRIM.find(t => f <= t.fin) || TRIM[2]).n;
 const colorUd = (i) => `hsl(${(i * 47 + 200) % 360} 62% 52%)`;
 
 // Plan completo de una clase: una entrada por hueco del horario
 export function planClase(cl, hoy) {
-  const nl = noLectivos(), ini = X.curso()?.inicio || '2026-09-14', fin = finDe(cl);
+  const nl = noLectivos(), ini = INICIO_LECTIVO, fin = finDe(cl);
   const fr = M.all('horario', x => x.curso === X.cursoId() && x.clase === cl.id);
   const huecos = [];
   for (let f = ini; f <= fin; f = sumar(f, 1)) {
@@ -132,7 +139,7 @@ export function planClase(cl, hoy) {
 // ---------------- vista ----------------
 function vCurso() {
   if (!X.curso()) return X.cabecera('🗓️ Calendario del curso', '', '#horario');
-  const hoy = M.iso(new Date()), ini = X.curso()?.inicio || '2026-09-14';
+  const hoy = M.iso(new Date()), ini = INICIO_LECTIVO;
   const clases = X.clasesCurso().filter(c => !claseCal || c.id === claseCal);
   // semanas (lunes) de inicio a final
   const lunes = f => { const d = M.deIso(f), w = (d.getDay() + 6) % 7; d.setDate(d.getDate() - w); return M.iso(d); };
@@ -176,6 +183,6 @@ function vCurso() {
   return X.cabecera('🗓️ Calendario del curso', '', '#horario') + filtro + `
     <div class="card"><div class="cal-marco"><table class="cal"><thead>${cabMes}${cabTri}</thead><tbody>${filas}</tbody></table></div>${leyenda}
       <p class="muted small">Hasta hoy: lo anotado en el diario (incluida la simulación). Desde mañana: las unidades pendientes en el orden de la programación, con las sesiones que indica (* = estimadas) y un examen cada ${Object.entries(EXAMEN_CADA).map(([k, v]) => `${v} UD en ${k}`).join(', ')}.
-      Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Vacaciones y festivos supuestos: ${NO_LECTIVOS.map(x => x[1]).join(', ')} (revisar con el calendario oficial).</p></div>
+      Trimestres hasta ${TRIM.map(t => X.fechaCorta(t.fin)).join(' · ')}. Clases del ${X.fechaCorta(INICIO_LECTIVO)} al ${X.fechaCorta(FIN_LECTIVO.ESO)} (1.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH1)}, 2.º Bach ${X.fechaCorta(FIN_LECTIVO.BACH2)}). No lectivos (Orden EDU/478/2026 y fiesta local): ${NO_LECTIVOS.map(x => x[1] + ' ' + X.fechaCorta(x[0]) + (x[2] ? '–' + X.fechaCorta(x[2]) : '')).join(', ')}.</p></div>
     ${detalle}`;
 }

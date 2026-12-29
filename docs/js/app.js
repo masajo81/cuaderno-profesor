@@ -8,10 +8,11 @@ import * as EV from './evaluacion.js';
 import * as SIM from './simulacion.js';
 import * as TUT from './tutoria.js';
 import * as CAL from './calendario.js';
+import * as EX from './excel.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.9.9 · Fase 5';
+const VERSION = '0.10.0 · Calendario oficial CyL y descarga Excel';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -211,7 +212,7 @@ const cabecera = (titulo, extra = '', atras = '') => `
   <div class="cabecera">
     ${atras ? `<a class="icono" href="${atras}" title="Volver">←</a>` : '<img class="logo-cab" src="img/logo-ms.png" alt="">'}
     <h1>${titulo}</h1>
-    <div class="der">${extra}<button class="icono no-imprimir" data-act="imprimir" title="Imprimir o guardar en PDF">🖨️</button><button id="estado"></button></div>
+    <div class="der">${extra}<button class="btn mini sec no-imprimir descarga" data-act="imprimir" title="Descargar en PDF (destino «Guardar como PDF») o imprimir">⬇ PDF</button><button class="btn mini sec no-imprimir descarga" data-act="excel" title="Descargar las tablas de esta pantalla en Excel (.xlsx)">⬇ Excel</button><button id="estado"></button></div>
   </div>`;
 
 // Imprimir o guardar como PDF cualquier pantalla (en el diálogo: destino «Guardar como PDF»).
@@ -314,8 +315,8 @@ function siguienteClase(clase, fecha) {
   for (let i = 1; i <= 21; i++) { const n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i); if (dias.has(M.DIAS[n.getDay()]) && !esNoLectivo(M.iso(n))) return M.iso(n); }
   return '';
 }
-// Días no lectivos (se completan en la Fase 6 con el calendario escolar).
-const esNoLectivo = f => !!M.all('calendario', c => c.fecha === f && c.tipo === 'festivo').length;
+// Días no lectivos: calendario escolar oficial de CyL + los añadidos a mano.
+const esNoLectivo = f => !!CAL.noLectivo(f);
 
 // ======================================================================
 // Vista: HOY
@@ -354,6 +355,8 @@ function vHoy() {
     ${esHoy ? '' : '<button class="btn mini sec" data-act="dia" data-d="0">Hoy</button>'}
     <button class="icono" data-act="dia" data-d="1" title="Día siguiente">▶</button></div>`;
   let html = cabecera(fechaLarga(d), nav + `<a class="btn mini sec no-imprimir" href="#stilus" title="Parte de faltas e importación de Stilus">🔄 Stilus</a>`) + avisos();
+  const nlHoy = CAL.noLectivo(f);
+  if (nlHoy && entradas.length) return html + `<div class="card vacio">🎉 Día no lectivo: <b>${h(nlHoy)}</b>.<br><span class="muted small">Calendario escolar de Castilla y León 2026-27.</span><br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día ▶</button></div>`;
   if (!entradas.length) return html + `<div class="card vacio">🌤️ No tienes clases este día.<br><br><button class="btn sec" data-act="dia" data-d="1">Ir al siguiente día lectivo ▶</button></div>`;
 
   let siguienteMarcada = false;
@@ -663,7 +666,7 @@ async function formRubrica(R) {
 
 // ---------- Exámenes de la programación: columnas de examen según el calendario del curso ----------
 // Propone un examen por unidad (fecha prevista en el plan de la clase); el docente revisa la lista antes de crear.
-const FIN_EV = { 1: '2026-12-22', 2: '2027-03-19', 3: '2027-06-18' };
+const FIN_EV = { 1: '2026-12-22', 2: '2027-03-19', 3: CAL.FIN_LECTIVO.ESO };
 const nomExamen = n => `EX. T${n}`;
 async function examenesPlan(claseId) {
   const cl = M.get('clases', claseId), hoy = M.iso(new Date()), ev = evSel || 2;
@@ -952,7 +955,7 @@ function vAjustes() {
       <p class="muted small">Para trabajos, proyectos y situaciones de aprendizaje. Al crear una prueba, elige su rúbrica.</p>
     </div>
     <div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
-      <p class="small">Rellena el diario desde el ${fechaCorta(curso()?.inicio || '2026-09-14')} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema y la SA «¿Quién manda aquí?» (3 sesiones, 23-27/11, antes de las elecciones del 29/11); en 1.º Bach, examen cada dos temas; en Arte, tres exámenes (Románico y Gótico, el jueves 17/12). Cada sesión trae una actividad 💡 propuesta para revisar.</p>
+      <p class="small">Rellena el diario desde el ${fechaCorta(CAL.INICIO_LECTIVO)} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema y la SA «¿Quién manda aquí?» (3 sesiones, 23-27/11, antes de las elecciones del 29/11); en 1.º Bach, examen cada dos temas; en Arte, tres exámenes (Románico y Gótico, el jueves 17/12). Cada sesión trae una actividad 💡 propuesta para revisar.</p>
       ${M.all('sesiones', s => s.sim).length ? `<p class="small">✅ Simulación activa: ${M.all('sesiones', s => s.sim).length} sesiones.</p>` : ''}
       <div class="fila" style="flex-wrap:wrap"><button class="btn mini no" data-act="simular">🧪 ${M.all('sesiones', s => s.sim).length ? 'Rehacer' : 'Hacer'} simulación</button>
       ${M.all('sesiones', s => s.sim).length ? '<button class="btn mini peligro no" data-act="borrarSim">Borrar simulación</button>' : ''}</div>
@@ -1224,6 +1227,7 @@ const ACCIONES = {
   },
 
   imprimir() { imprimir(); },
+  excel() { const t = ($('#vista h1')?.innerText || 'Cuaderno').trim() + ' · ' + M.iso(new Date()); const n = EX.exportarVista($('#vista'), t); toast(n ? `📊 Excel descargado (${n} ${n === 1 ? 'hoja' : 'hojas'}).` : 'Esta pantalla no tiene tablas: usa ⬇ PDF.'); },
   grupoVer({ clase, g }) { grupoSel[clase] = g || ''; pintar(); },
   unidad({ clase, n, e }) { CU.marcarUnidad(clase, Number(n), e); pintar(); },
   async curriculoCarpeta() {
