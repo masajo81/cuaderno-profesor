@@ -41,6 +41,8 @@ export function barrasH({ items, max = 10, ref = null, ancho = 440, fila = 26, u
 // series: [{ nombre, valores: [n|null], color? }]
 export function lineas({ cats, series, min = 0, max = 10, ref = null, alto = 220, ancho = 460, titulo = '', unidad = '', paso = 1, fmtEje = null }) {
   const etiquetas = series.length <= 4;
+  if (!Number.isFinite(min)) min = 0; if (!Number.isFinite(max) || max <= min) max = min + 1;   // evita NaN si no hay datos o todos son iguales
+  series = series.map(s => ({ ...s, valores: s.valores.map(v => Number.isFinite(v) ? v : null) }));
   const m = { t: 14, r: etiquetas ? 96 : 14, b: 30, l: 30 }, W = ancho - m.l - m.r, H = alto - m.t - m.b;
   const xOf = i => m.l + (cats.length > 1 ? W * i / (cats.length - 1) : W / 2), yOf = v => m.t + H - H * (v - min) / (max - min);
   const col = (s, i) => s.color || SERIES[i % SERIES.length];

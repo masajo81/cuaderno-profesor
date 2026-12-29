@@ -20,7 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 
-const VERSION = '0.23.0 · Revision, privacidad y nuevo curso';
+const VERSION = '0.23.1 · Arreglos de la revision';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -286,7 +286,7 @@ function aplicarRevision() {
   let bar = $('#revision-bar');
   if (!revision) { bar?.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'revision-bar'; bar.className = 'no-imprimir'; document.body.prepend(bar); }
-  bar.innerHTML = `👁 <b>Modo revisión</b> · solo lectura${revision.ocultar ? ' · tutoría y diversidad ocultas' : ''} <button class="btn mini" id="rev-salir">Salir</button>`;
+  bar.innerHTML = `👁 <b>Modo revisión</b><span class="rev-det"> · solo lectura${revision.ocultar ? " · tutoría y diversidad ocultas" : ""}</span> <button class="btn mini" id="rev-salir">Salir</button>`;
 }
 document.addEventListener('click', async e => {
   if (e.target.id !== 'rev-salir') return;

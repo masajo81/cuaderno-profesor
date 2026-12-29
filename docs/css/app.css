@@ -448,10 +448,11 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 @media (max-width: 760px) { #nav .buscar { display: none; } .buscar.solo-movil { display: block; margin: 0 0 10px; } }
 .guia { padding-left: 20px; line-height: 1.55; } .guia li { margin: 4px 0; } .btn.ayuda { font-weight: 700; min-width: 30px; }
 /* Modo revisión */
-#revision-bar { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 95; background: #1F4E79; color: #fff; padding: 6px 14px; border-radius: 0 0 12px 12px; font-size: .85rem; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+#revision-bar { white-space: nowrap; max-width: 96vw; position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 95; background: #1F4E79; color: #fff; padding: 6px 14px; border-radius: 0 0 12px 12px; font-size: .85rem; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
 body.revision #vista input:not([type=checkbox]):not([type=radio]), body.revision #vista textarea { pointer-events: none; background: #f3f3f3; }
 body.revision .btn.peligro { display: none; }
 /* Asistente de nuevo curso */
 .paso .num { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--naranja); color: #fff; display: grid; place-items: center; font-weight: 700; }
 .paso.hecho .num { background: #2e7d32; }
 .paso { margin-bottom: 8px; }
+@media (max-width: 760px) { #revision-bar .rev-det { display: none; } #revision-bar { padding: 4px 10px; } body.revision #vista { padding-top: 34px; } }
