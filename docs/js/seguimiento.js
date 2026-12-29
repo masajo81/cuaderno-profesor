@@ -80,7 +80,7 @@ function avisosClase(cl, f = hoy()) {
   for (const a of al) {
     const vs = pruebas.map(p => { const c = EV.calif(p.id, a.id); return c ? EV.valor(c) : null; }).filter(v => v != null && !isNaN(v));
     if (vs.length >= 4) { const ult = vs.slice(-2), ant = vs.slice(0, -2); const d = ant.reduce((s, v) => s + v, 0) / ant.length - (ult[0] + ult[1]) / 2; if (d >= UMBRAL_BAJADA) baja.push({ a, d }); }
-    const n = EV.notaEval(cl.id, ev, a.id); if (n != null && n < 5) susp.push(a);
+    const n = EV.notaEval(cl.id, ev, a.id).nota; if (n != null && n < 5) susp.push(a);
     const st = X.statsAlumno(a.id, cl.id); if (st.sesiones >= 5 && (st.sesiones - st.F) / st.sesiones < 0.85) faltas.push({ a, st });
   }
   const noms = xs => xs.map(x => X.h(X.nombreAl(x.a || x))).join(', ');
@@ -118,8 +118,8 @@ export function registrar(f = hoy()) {
     const r = { id, tipo: 'semana', materia: codDe(cl), clase: cl.nombre, curso: c, sem, ud: m.real, dadas: m.dadas, pasados: m.pasados };
     if (!prev || prev.ud !== r.ud || prev.dadas !== r.dadas) { M.put('historico', r, { silencioso: true }); cambios = true; }
     for (const t of CAL.TRIM.filter(t => t.fin < f)) {
-      const rid = `res|${codDe(cl)}|${cl.id}|${c}|${t.n}`; if (M.get('historico', rid)) continue;
-      const ns = X.alumnosClase(cl).map(a => EV.notaEval(cl.id, t.n, a.id)).filter(n => n != null);
+      const rid = `res|${codDe(cl)}|${cl.id}|${c}|${t.n}`; if (Number.isFinite(M.get('historico', rid)?.media)) continue;   // se rehace si quedó mal guardado
+      const ns = X.alumnosClase(cl).map(a => EV.notaEval(cl.id, t.n, a.id).nota).filter(n => n != null);
       if (!ns.length) continue;
       M.put('historico', { id: rid, tipo: 'resultados', materia: codDe(cl), clase: cl.nombre, curso: c, ev: t.n, n: ns.length, media: ns.reduce((s, n) => s + n, 0) / ns.length, aprobados: ns.filter(n => n >= 5).length }, { silencioso: true });
       cambios = true;

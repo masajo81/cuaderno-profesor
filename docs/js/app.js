@@ -11,10 +11,11 @@ import * as CAL from './calendario.js';
 import * as EX from './excel.js';
 import * as REU from './reuniones.js';
 import * as SEG from './seguimiento.js';
+import * as INF from './informes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.13.0 · Fase 6: seguimiento e historico';
+const VERSION = '0.14.0 · Fase 7: informes con graficos';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -1347,6 +1348,8 @@ function aplicarHorario(cfg) {
   if (T.avisosHoy) AVISOS_HOY.push(T.avisosHoy);
   const SG = SEG.instalar({ h, cabecera, fechaCorta, clasesCurso, alumnosClase, statsAlumno, cursoId: () => cursoId, nombreAl, fmt, clsNota, gruposCurso, alumnosDe, pintar });
   Object.assign(VISTAS, SG.VISTAS); Object.assign(SECCION, SG.SECCION); Object.assign(ACCIONES, SG.ACCIONES); AVISOS_HOY.unshift(SG.avisosHoy);
+  const IN = INF.instalar({ h, cabecera, fechaCorta, clasesCurso, alumnosClase, clasesDeAlumno, nombreAl, fmt, gruposCurso, alumnosDe, pintar });
+  Object.assign(VISTAS, IN.VISTAS); Object.assign(ACCIONES, IN.ACCIONES); FICHA_EXTRA.push(IN.FICHA);
   const P = COMP.instalar({ h, fmt, clsNota, gTag, nombreAl, alumnosVista, verColores: cl => cl.grupos.length > 1 && !grupoSel[cl.id], clasesDeAlumno, colorClase, pintar });
   Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); FICHA_EXTRA.splice(1, 0, P.FICHA);
 }

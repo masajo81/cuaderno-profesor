@@ -387,3 +387,20 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .avisos-seg li.seg-ko { border-left: 4px solid #c0392b; padding-left: 6px; }
 .avisos-seg li.seg-warn { border-left: 4px solid #e6a23c; padding-left: 6px; }
 .avisos-seg li.seg-info { border-left: 4px solid #8aa; padding-left: 6px; }
+/* Gráficos (Fase 7) */
+.viz { width: 100%; max-width: 620px; height: auto; display: block; --s1: #257de0; --surf: #fff; font-family: inherit; }
+.viz .grid { stroke: #e6e6e6; stroke-width: 1; }
+.viz .base { stroke: #b5b5b5; stroke-width: 1; }
+.viz .ref { stroke: #666; stroke-width: 1; stroke-dasharray: 4 3; }
+.viz .ax { font-size: 11px; fill: #666; }
+.viz .lab { font-size: 11.5px; fill: #191919; }
+.viz .val { font-size: 11px; fill: #191919; font-weight: 600; }
+.viz .hit { fill: transparent; }
+.viz .mk:hover .hit { fill: rgba(0, 0, 0, .04); }
+.viz-ley { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; margin: 2px 0 4px; }
+.viz-ley i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.graf2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.graf2 h3, .card > h3 { font-size: .95rem; margin: 6px 0; }
+.viz-tabla { margin: 4px 0 8px; }
+.viz-tabla summary { cursor: pointer; color: #666; }
+@media print { .viz-tabla { display: none; } .graf2 > div { break-inside: avoid; } }

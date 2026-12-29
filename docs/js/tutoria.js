@@ -15,7 +15,10 @@ let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroConta
 const EVS = { 0: 'Inicial', 1: '1.ª', 2: '2.ª', 3: '3.ª', 4: 'Final' };
 const nomMat = c => AC.MATERIAS_BACH[c] || c;
 
-export const CONTACTO = { entrevista: '🤝 Entrevista', reunion: '👥 Reunión de familias', llamada: '📞 Llamada', correo: '✉️ Correo', mensaje: '💬 Mensaje Stilus/Educacyl', video: '🎥 Videollamada' };
+export const CONTACTO = { entrevista: '🤝 Entrevista', reunion: '👥 Reunión de familias', llamada: '📞 Llamada', correo: '✉️ Correo / mensaje Stilus', video: '🎥 Videollamada' };
+export const CANAL = ['Correo electrónico', 'Mensaje de Stilus', 'Educacyl / Teams'];
+// Los antiguos «Mensaje Stilus/Educacyl» pasan a «Correo / mensaje Stilus» con su canal
+function unirMensajes() { const xs = M.all('tut_contactos', c => c.tipo === 'mensaje'); for (const c of xs) M.put('tut_contactos', { ...c, tipo: 'correo', canal: c.canal || 'Mensaje de Stilus' }, { silencioso: true }); if (xs.length) M.tocar(); }
 export const RESULTADO = { hecho: 'Realizado', 'no-contesta': 'No asiste / no contesta', pendiente: 'Pendiente de respuesta' };
 export const MOTIVO = ['Académico', 'Asistencia', 'Convivencia', 'Salud', 'Emocional', 'Orientación', 'Seguimiento', 'Otro'];
 export const CONV = {
@@ -93,6 +96,7 @@ function textoAsis(r) {
 
 // ---------------- vista principal ----------------
 function vTutoria() {
+  unirMensajes();
   const g = grupoTutoria();
   if (!g) return X.cabecera('🎓 Tutoría') + `<div class="card"><div class="vacio">No tienes ningún grupo marcado como tutoría.<br>Ve a <b>Grupos</b>, abre tu grupo y pulsa <b>☆ Marcar tutoría</b>.</div><button class="btn" data-href="grupos">Ir a Grupos</button></div>`;
   const TABS = { resumen: '📋 Resumen', familias: '👪 Familias', convivencia: '⚖️ Convivencia', plano: '🪑 Plano del aula', agenda: '🗓️ Agenda PAT', evaluaciones: '🎯 Evaluaciones', informe: '📑 Informe' };
@@ -140,7 +144,7 @@ function filaContacto(c, conNombre, als = [c.alumno]) {
   return `<li class="contacto ${c.resultado === 'no-contesta' ? 'apagado' : ''}">
     <span class="small fecha-c">${X.fechaCorta(c.fecha)}${c.hora ? '<br>' + X.h(c.hora) : ''}</span>
     <span class="nom"><b>${X.h(CONTACTO[c.tipo] || c.tipo)}</b>${conNombre && als.length === 1 ? ` · <span class="enlace" data-href="tutalumno/${encodeURIComponent(c.alumno)}">${X.h(a ? X.nombreAl(a) : '¿?')}</span>` : ''}${loteTxt(c, als, conNombre, 'tut_contactos')}
-      ${c.con ? ` · con ${X.h(c.con)}` : ''}${c.inicia === 'familia' ? ' <span class="chip">la pide la familia</span>' : ''}${c.motivo ? ` <span class="chip">${X.h(c.motivo)}</span>` : ''}${c.resultado && c.resultado !== 'hecho' ? ` <span class="chip alerta">${X.h(RESULTADO[c.resultado])}</span>` : ''}
+      ${c.canal ? ` <span class="chip">${X.h(c.canal)}</span>` : ''}${c.con ? ` · con ${X.h(c.con)}` : ''}${c.inicia === 'familia' ? ' <span class="chip">la pide la familia</span>' : ''}${c.motivo ? ` <span class="chip">${X.h(c.motivo)}</span>` : ''}${c.resultado && c.resultado !== 'hecho' ? ` <span class="chip alerta">${X.h(RESULTADO[c.resultado])}</span>` : ''}
       ${c.resumen ? `<div class="small">${X.br(c.resumen)}</div>` : ''}${c.acuerdos ? `<div class="small"><b>Acuerdos:</b> ${X.br(c.acuerdos)}</div>` : ''}
       ${c.seguimiento ? `<div class="small ${c.segHecho ? 'muted' : ''}">📌 Seguimiento: ${X.fechaCorta(c.seguimiento)}${c.segHecho ? ' ✓' : ''}</div>` : ''}</span>
     <button class="icono no" data-act="editarContacto" data-id="${c.id}" title="Editar">✏️</button></li>`;
@@ -152,11 +156,11 @@ function tFamilias(g, al) {
   const n = t => M.all('tut_contactos', c => ids.has(c.alumno) && c.tipo === t).length;
   const sin = al.filter(a => !contactosDe(a.id).some(c => c.resultado !== 'no-contesta'));
   return `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>Contactos con familias</h2>
-      <button class="btn mini no" data-act="nuevoContacto">+ Nuevo contacto</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="reunion" title="Marca las familias que asisten; las demás pueden quedar como «No asiste»">👥 Reunión de familias</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="correo" title="Un mismo correo a varias familias">✉️ Correo a varias familias</button></div>
+      <button class="btn mini no" data-act="nuevoContacto">+ Nuevo contacto</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="reunion" title="Marca las familias que asisten; las demás pueden quedar como «No asiste»">👥 Reunión de familias</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="correo" title="Un mismo correo o mensaje de Stilus a varias familias">✉️ Correo / mensaje Stilus a varias familias</button></div>
     <p class="muted small">Cada actuación puede marcar a varios alumnos a la vez y se puede duplicar (📄) con otra fecha u otros alumnos.</p>
     <div class="tabs mini"><button class="${!filtroContacto ? 'on' : ''}" data-act="filtroCt" data-t="">Todos (${M.all('tut_contactos', c => ids.has(c.alumno)).length})</button>${Object.entries(CONTACTO).map(([k, t]) => `<button class="${filtroContacto === k ? 'on' : ''}" data-act="filtroCt" data-t="${k}">${t} (${n(k)})</button>`).join('')}</div>
     ${todos.length ? `<ul class="lista">${agrupar(todos).map(g => filaContacto(g.c, true, g.als)).join('')}</ul>` : '<div class="vacio">Sin contactos registrados.</div>'}</div>
-    ${(() => { const r = sinContactoTrim(); return r ? `<div class="card"><h2>📆 Sin contacto este trimestre (${r.t.n}.º) · ${r.sin.length} de ${r.al.length}</h2>${r.sin.length ? `<p class="small">${chipsAl(r.sin.map(a => a.id))}</p><p class="muted small">Desde el ${X.fechaCorta(r.mitad)} (mitad del trimestre) te aviso en Hoy. Puedes registrarlas a la vez con ✉️ Correo a varias familias.</p>` : `<p class="small">✅ Has contactado con todas las familias este trimestre.</p>`}</div>` : ""; })()}
+    ${(() => { const r = sinContactoTrim(); return r ? `<div class="card"><h2>📆 Sin contacto este trimestre (${r.t.n}.º) · ${r.sin.length} de ${r.al.length}</h2>${r.sin.length ? `<p class="small">${chipsAl(r.sin.map(a => a.id))}</p><p class="muted small">Desde el ${X.fechaCorta(r.mitad)} (mitad del trimestre) te aviso en Hoy. Puedes registrarlas a la vez con ✉️ Correo / mensaje Stilus a varias familias.</p>` : `<p class="small">✅ Has contactado con todas las familias este trimestre.</p>`}</div>` : ""; })()}
     <div class="card"><h2>👪 Familias sin contacto todavía (${sin.length})</h2>
       ${sin.length ? `<p class="small">${sin.map(a => `<span class="chip enlace" data-href="tutalumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</span>`).join(' ')}</p>` : '<p class="small">✅ Has contactado con todas las familias.</p>'}</div>`;
 }
@@ -497,6 +501,7 @@ async function formContacto(c) {
   const r = await X.modal(`<h2>${tituloForm(c, col, 'Contacto con la familia', 'Editar contacto')}</h2>
     ${campoAlumnos(selDe(col, c), 'Anotar a las familias <b>no marcadas</b> como «No asiste / no contesta» (p. ej., reunión de familias)')}
     <div class="fila"><div style="flex:1"><label class="campo">Tipo</label><select name="tipo">${opts(CONTACTO, c.tipo || 'llamada')}</select></div>
+      <div style="flex:1"><label class="campo">Vía (correo o mensaje)</label><select name="canal"><option value="">—</option>${CANAL.map(x => `<option ${x === c.canal ? "selected" : ""}>${x}</option>`).join("")}</select></div>
       <div><label class="campo">Fecha</label><input type="date" name="fecha" required value="${c.fecha || hoy()}"></div>
       <div><label class="campo">Hora</label><input type="time" name="hora" value="${X.h(c.hora || '')}" style="width:100px"></div></div>
     <div class="fila"><div style="flex:1"><label class="campo">Con</label><input name="con" list="dl-con" value="${X.h(c.con || '')}" placeholder="Madre, padre, alumno/a…">
@@ -588,7 +593,7 @@ const ACCIONES = {
   filtroCt({ t }) { filtroContacto = t; X.pintar(); },
   trimInf({ n }) { trimInf = Number(n); X.pintar(); },
   irFamilias() { tabTut = 'familias'; location.hash = 'tutoria'; X.router(); },
-  nuevoContacto({ al, tipo }) { return formContacto(tipo === 'reunion' ? { tipo, con: 'Familias del grupo', motivo: 'Seguimiento', inicia: 'tutor' } : tipo ? { tipo, alumno: al } : { alumno: al }); },
+  nuevoContacto({ al, tipo }) { return formContacto(tipo === 'reunion' ? { tipo, con: 'Familias del grupo', motivo: 'Seguimiento', inicia: 'tutor' } : tipo ? { tipo, alumno: al, canal: tipo === 'correo' ? 'Correo electrónico' : '' } : { alumno: al }); },
   editarContacto({ id }) { return formContacto(M.get('tut_contactos', id)); },
   segHecho({ id }) { const c = M.get('tut_contactos', id); M.put('tut_contactos', { ...c, segHecho: true }); X.pintar(); },
   nuevaConv({ al }) { return formConv({ alumno: al }); },
