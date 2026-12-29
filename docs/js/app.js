@@ -17,7 +17,7 @@ import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 import * as EXP from './expediente.js';
 
-const VERSION = '0.21.1 · Diversidad con la clasificacion ATDI';
+const VERSION = '0.21.2 · Porcentajes opcionales en informe y dossier';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');

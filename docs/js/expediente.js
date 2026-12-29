@@ -8,7 +8,7 @@ import * as COMP from './competencias.js';
 import * as CU from './curriculo.js';
 import * as G from './graficos.js';
 
-let X, anonimo = false;
+let X, anonimo = false, conPesos = true;
 export function instalar(ctx) {
   X = ctx;
   fichaDiversidad.pestana = '🧭 Diversidad';
@@ -131,14 +131,15 @@ const ACCIONES = {
     else { const { _accion, ...v } = r; if (i != null) ms[Number(i)] = v; else ms.push(v); }
     M.put('diversidad', { ...d, medidas: ms }); X.toast('Medida guardada.'); X.pintar();
   },
-  dosAnon() { anonimo = !anonimo; X.pintar(); }
+  dosAnon() { anonimo = !anonimo; X.pintar(); },
+  expPesos() { conPesos = !conPesos; X.pintar(); }
 };
 
 // ---------------- Comunes ----------------
 const pct = (a, b) => b ? Math.round(a * 100 / b) + ' %' : '—';
 const cabDoc = (tit, sub) => { const c = X.curso?.() || {}; return `<div class="acta-cab"><img src="img/logo-ies.png" alt="IES Zorrilla"><div><b>IES ZORRILLA · VALLADOLID</b><br><span class="small">Curso ${X.h(c.nombre || c.id || '')}${sub ? ' · ' + sub : ''}</span></div><img src="img/logo-ms.png" alt="" style="margin-left:auto"></div><h2 class="acta-tit">${tit}</h2>`; };
 const notaTxt = c => { if (!c) return '—'; if (c.np) return 'NP'; const b = EV.bruto(c); return b == null ? '—' : X.fmt(b); };
-const tablaPonderacion = (clId, evs) => `<table class="tabla"><thead><tr><th class="izq">Instrumento</th>${evs.map(e => `<th>${e}.ª ev.</th>`).join('')}</tr></thead><tbody>
+const tablaPonderacion = (clId, evs) => !conPesos ? `<p class="small">Instrumentos: ${Object.keys(EV.TIPOS).filter(t => evs.some(e => Number(EV.ponderacion(clId, e)[t]))).map(t => X.h(EV.TIPOS[t])).join(' · ')}.</p>` : `<table class="tabla"><thead><tr><th class="izq">Instrumento</th>${evs.map(e => `<th>${e}.ª ev.</th>`).join('')}</tr></thead><tbody>
   ${Object.keys(EV.TIPOS).filter(t => evs.some(e => Number(EV.ponderacion(clId, e)[t]))).map(t => `<tr><td class="izq">${X.h(EV.TIPOS[t])}</td>${evs.map(e => `<td>${Number(EV.ponderacion(clId, e)[t]) || 0} %</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
 // ---------------- Informe de calificación de un alumno ----------------
@@ -152,20 +153,21 @@ function vReclama(clId, alId) {
     return `<h4 style="margin:10px 0 4px">${e}.ª evaluación</h4><div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Fecha</th><th class="izq">Prueba</th><th class="izq">Instrumento</th><th class="izq">Criterios que evalúa</th><th>Nota</th><th>Sobre</th></tr></thead><tbody>
       ${ps.map(p => { const c = EV.calif(p.id, a.id), cr = COMP.criteriosDe(p); return `<tr><td class="small">${p.fecha ? X.fechaCorta(p.fecha) : '—'}</td><td class="izq">${X.h(p.nombre)}${p.suma ? ` <span class="muted small">(parte de ${X.h(p.suma)})</span>` : ''}</td><td class="izq small">${X.h(EV.TIPOS[p.tipo] || p.tipo)}</td><td class="izq small">${cr.length ? X.h(cr.join(', ')) : '—'}</td><td><b>${notaTxt(c)}</b></td><td class="small">${c?.rub ? 10 : EV.maxDe(p)}</td></tr>`; }).join('')}
       </tbody></table></div>
-      <table class="tabla"><thead><tr><th class="izq">Instrumento</th><th>Media</th><th>Peso</th></tr></thead><tbody>
-      ${Object.entries(ne.medias).map(([t, v]) => `<tr><td class="izq">${X.h(EV.TIPOS[t] || t)}</td><td>${X.fmt(v)}</td><td>${Number(pesos[t]) || 0} %</td></tr>`).join('')}
-      <tr><td class="izq"><b>Nota de la ${e}.ª evaluación</b></td><td colspan="2"><b class="${X.clsNota(ne.nota)}">${X.fmt(ne.nota)}</b> ${EV.CALIF(ne.nota)}</td></tr></tbody></table>
+      <table class="tabla"><thead><tr><th class="izq">Instrumento</th><th>Media</th>${conPesos ? "<th>Peso</th>" : ""}</tr></thead><tbody>
+      ${Object.entries(ne.medias).map(([t, v]) => `<tr><td class="izq">${X.h(EV.TIPOS[t] || t)}</td><td>${X.fmt(v)}</td>${conPesos ? `<td>${Number(pesos[t]) || 0} %</td>` : ""}</tr>`).join('')}
+      <tr><td class="izq"><b>Nota de la ${e}.ª evaluación</b></td><td colspan="${conPesos ? 2 : 1}"><b class="${X.clsNota(ne.nota)}">${X.fmt(ne.nota)}</b> ${EV.CALIF(ne.nota)}</td></tr></tbody></table>
       <p class="muted small">Si falta algún instrumento en la evaluación, su peso se reparte entre los demás. Las pruebas en varias partes se suman antes de hacer la media.</p>`;
   };
   const des = COMP.desglose(cl, a.id), fin = EV.notaFinal(cl.id, a.id), st = X.statsAlumno(a.id, cl.id), meds = medidasDe(a.id, cl.id);
   const tab = 'Informe de calificación de ' + X.nombreAl(a);
-  return X.cabecera('📄 Informe de calificación', `<button class="btn mini sec" data-href="alumno/${encodeURIComponent(a.id)}">👤 Ficha</button>`, '#alumno/' + encodeURIComponent(a.id)) + `
+  const casPesos = `<label class="check no-imprimir" style="margin:0"><input type="checkbox" data-act="expPesos" ${conPesos ? 'checked' : ''}> Con porcentajes</label> `;
+  return X.cabecera('📄 Informe de calificación', casPesos + `<button class="btn mini sec" data-href="alumno/${encodeURIComponent(a.id)}">👤 Ficha</button>`, '#alumno/' + encodeURIComponent(a.id)) + `
   <div class="card acta-reu" data-titulo="${X.h(tab)}">
     ${cabDoc('INFORME DE CALIFICACIÓN', X.h(mat?.nombre || cl.nombre))}
     <p><b>Alumno/a:</b> ${X.h(X.nombreAl(a))} · <b>Grupo:</b> ${X.h(g?.nombre || '')} · <b>Materia:</b> ${X.h(mat?.nombre || cl.nombre)} · <b>Fecha:</b> ${X.fechaCorta(hoy)}</p>
     ${tieneACS(a.id, cl.id) ? '<p class="small"><b>Con adaptación curricular significativa:</b> la calificación se refiere a los criterios fijados en su adaptación.</p>' : ''}
     <h3>1. Criterios de calificación aplicados</h3>
-    <p class="small">Ponderación de los instrumentos de evaluación, según la programación didáctica:</p>${evs.length ? tablaPonderacion(cl.id, evs) : '<p>Aún no hay pruebas.</p>'}
+    ${conPesos ? `<p class="small">Ponderación de los instrumentos de evaluación, según la programación didáctica:</p>` : `<p class="small no-imprimir"><span class="chip alerta">Sin porcentajes</span> Para una reclamación conviene incluirlos: muestran que se aplicó la programación.</p>`}${evs.length ? tablaPonderacion(cl.id, evs) : '<p>Aún no hay pruebas.</p>'}
     <h3>2. Pruebas y notas por evaluación</h3>${evs.map(bloqueEv).join('') || '<p>—</p>'}
     <h3>3. Calificación final</h3><p><b class="${X.clsNota(fin)}">${X.fmt(fin)}</b> ${EV.CALIF(fin)} <span class="muted small">(media de las evaluaciones calificadas: ${evs.length})</span></p>
     ${des ? `<h3>4. Desglose por criterios de evaluación</h3>
@@ -197,7 +199,7 @@ function vDossier(clId) {
   const dist = evs.map(e => { const xs = notas.map(n => n.ev[evs.indexOf(e)]).filter(n => n != null); return { e, cats: ['IN', 'SU', 'BI', 'NT', 'SB'].map(k => ({ label: k, v: xs.filter(n => EV.CALIF(n) === k).length })) }; });
   const indice = ['Datos de la clase', 'Programación y temario', 'Criterios de evaluación', 'Instrumentos y ponderación', 'Pruebas realizadas', 'Resultados', 'Asistencia', 'Atención a la diversidad'];
   const H = (i, t) => `<h3 id="dos-${i}">${i + 1}. ${t}</h3>`;
-  return X.cabecera('📁 Dossier de la clase', `<label class="check no-imprimir" style="margin:0"><input type="checkbox" data-act="dosAnon" ${anonimo ? 'checked' : ''}> Sin nombres</label> <button class="btn mini sec" data-href="clase/${encodeURIComponent(cl.id)}">Volver a la clase</button>`, '#clase/' + encodeURIComponent(cl.id)) + `
+  return X.cabecera('📁 Dossier de la clase', `<label class="check no-imprimir" style="margin:0"><input type="checkbox" data-act="expPesos" ${conPesos ? 'checked' : ''}> Con porcentajes</label> <label class="check no-imprimir" style="margin:0"><input type="checkbox" data-act="dosAnon" ${anonimo ? 'checked' : ''}> Sin nombres</label> <button class="btn mini sec" data-href="clase/${encodeURIComponent(cl.id)}">Volver a la clase</button>`, '#clase/' + encodeURIComponent(cl.id)) + `
   <div class="card acta-reu dossier" data-titulo="Dossier ${X.h(cl.nombre)}">
     ${cabDoc('DOSSIER DE LA CLASE · ' + X.h((mat?.nombre || cl.nombre).toUpperCase()), X.h(cl.nombre))}
     <p class="small"><b>Índice:</b> ${indice.map((t, i) => `${i + 1}. ${t}`).join(' · ')}</p>
