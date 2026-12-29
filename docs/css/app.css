@@ -377,3 +377,13 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .firmas-inf { display: flex; justify-content: flex-end; margin-top: 50px; }
 .firmas-inf div { width: 240px; border-top: 1px solid #333; text-align: center; padding-top: 6px; font-size: .9rem; }
 @media print { .informe-tut textarea { border: none; resize: none; } }
+/* Seguimiento */
+.kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 8px 0; }
+.kpis > div { background: #f6f7f9; border-radius: 10px; padding: 10px; text-align: center; }
+.kpis b { display: block; font-size: 1.5rem; }
+.kpis span { font-size: .8rem; color: #666; }
+.kpis .n-f b { color: #c0392b; }
+.avisos-seg li { align-items: flex-start; gap: 8px; }
+.avisos-seg li.seg-ko { border-left: 4px solid #c0392b; padding-left: 6px; }
+.avisos-seg li.seg-warn { border-left: 4px solid #e6a23c; padding-left: 6px; }
+.avisos-seg li.seg-info { border-left: 4px solid #8aa; padding-left: 6px; }
