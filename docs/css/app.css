@@ -404,3 +404,9 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .viz-tabla { margin: 4px 0 8px; }
 .viz-tabla summary { cursor: pointer; color: #666; }
 @media print { .viz-tabla { display: none; } .graf2 > div { break-inside: avoid; } }
+/* Pase de lista: varios a la vez y «no acude» */
+.al-fila.no-acude .nom { opacity: .65; }
+.sel-chk { display: flex; align-items: center; padding-right: 4px; }
+.sel-chk input { width: 22px; height: 22px; }
+.barra-varios { position: sticky; top: 0; z-index: 5; border: 2px solid var(--naranja); }
+.barra-varios .b-est, .barra-varios .b-marca { min-width: 40px; height: 36px; }

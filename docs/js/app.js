@@ -15,7 +15,7 @@ import * as INF from './informes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.14.0 · Fase 7: informes con graficos';
+const VERSION = '0.15.0 · Faltas de varios a la vez y alumnado que no acude';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -518,6 +518,7 @@ function vNotas(cl) {
   const cab = `<div class="fila" style="flex-wrap:wrap;gap:6px"><div class="tabs mini">${evs}</div>
     ${evSel ? `<button class="btn mini no" data-act="nuevaPrueba" data-clase="${cl.id}">+ Prueba</button>
     <button class="btn mini sec no" data-act="examenesPlan" data-clase="${cl.id}" title="Crea las columnas de los examenes previstos en la programacion">📅 Exámenes de la programación</button>
+    <button class="btn mini sec no" data-act="noAcudeNP" data-clase="${cl.id}" title="Marca como «no acude nunca» a los alumnos con NP y les pone falta en las listas">🚫 NP → no acude</button>
     <button class="btn mini sec no" data-act="ponderar" data-clase="${cl.id}">⚖️ Ponderación</button>` : ''}
     <button class="btn mini sec no" data-act="importarExcel" data-clase="${cl.id}">📥 Importar Excel</button></div>`;
   if (!al.length) return `<div class="card">${cab}<div class="vacio">Sin alumnado.</div></div>`;
@@ -775,15 +776,19 @@ function vProgramacion(cl) {
 // ======================================================================
 // Vista: PASAR LISTA (una sesión)
 // ======================================================================
+let selLista = false;   // modo «varios a la vez» del pase de lista
 function vLista(claseId, fecha, franja) {
   const cl = M.get('clases', claseId); if (!cl) return cabecera('Clase no encontrada', '', '#hoy');
   const s = buscarSesion(claseId, fecha, franja) || {};
-  const al = alumnosClase(cl), varios = cl.grupos.length > 1;
+  const al = [...alumnosClase(cl)].sort((x, y) => (x.noAcude ? 1 : 0) - (y.noAcude ? 1 : 0)), varios = cl.grupos.length > 1;
   const fr = franjaInfo(franja);
+  // los que no acuden nunca: falta puesta aunque la lista aún no se haya guardado
+  const estado = a => s.asis?.[a.id] ?? (a.noAcude && !(s.okNoAcude || []).includes(a.id) ? 'F' : '');
   const filas = al.map(a => {
-    const e = s.asis?.[a.id] || '', ms = s.marcas?.[a.id] || [];
-    return `<li class="al-fila ${e ? 'est-' + ESTADOS[e].cls : ''}">
-      <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, varios)}${h(nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}</span>
+    const e = estado(a), ms = s.marcas?.[a.id] || [];
+    return `<li class="al-fila ${e ? 'est-' + ESTADOS[e].cls : ''} ${a.noAcude ? 'no-acude' : ''}">
+      ${selLista ? `<label class="sel-chk"><input type="checkbox" class="sel-al" value="${a.id}"></label>` : ''}
+      <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, varios)}${h(nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}${a.noAcude ? ' <span class="chip alerta" title="No acude nunca a clase: se le pone falta al pasar lista">🚫 No acude</span>' : ''}</span>
       <span class="botones">
         ${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls} ${e === k ? 'on' : ''}" data-act="asis" data-al="${a.id}" data-k="${k}" title="${ESTADOS[k].txt}">${k}</button>`).join('')}
         <span class="sep"></span>
@@ -791,14 +796,21 @@ function vLista(claseId, fecha, franja) {
       </span></li>`;
   }).join('');
   const ctx = `data-clase="${cl.id}" data-fecha="${fecha}" data-franja="${franja}"`;
+  const barra = selLista ? `<div class="card barra-varios no-imprimir"><div class="fila" style="flex-wrap:wrap;gap:6px"><b>Marcados:</b>
+      <button class="btn mini sec" data-act="selTodos" data-v="1">Todos</button><button class="btn mini sec" data-act="selTodos" data-v="0">Ninguno</button>
+      <span class="sep"></span>${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls}" data-act="asisVarios" data-k="${k}" title="${ESTADOS[k].txt} a los marcados">${k}</button>`).join('')}
+      ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca" data-act="marcaVarios" data-k="${k}" title="${m.txt} a los marcados">${m.ico}</button>`).join('')}
+      <button class="btn mini sec" data-act="asisVarios" data-k="" title="Quitar falta, retraso o justificada a los marcados">✓ Presentes</button></div>
+      <p class="muted small">Marca las casillas y pulsa F, R, J o una actitud: se aplica a todos los marcados a la vez.</p></div>` : '';
   return cabecera(`🙋 ${h(cl.corto || cl.nombre)}`, '', '#hoy') + `
     <div class="card lista-cab" ${ctx}>
       <div class="fila" style="flex-wrap:wrap"><span><b>${fechaLarga(M.deIso(fecha))}</b>${fr ? ' · ' + fr.inicio : ''}</span>
         <button class="btn mini sec no" data-act="todosPresentes" ${ctx}>Todos presentes</button>
+        <button class="btn mini sec no ${selLista ? 'on' : ''}" data-act="selLista">☑️ Varios a la vez</button>
         <button class="btn mini no" data-act="sesion" ${ctx}>✏️ Anotar sesión</button></div>
-      <p class="small" id="resumen-lista">${al.length ? (resumenAsis(s, al) || `${al.length} presentes`) : 'Sin alumnado en esta clase.'}</p>
-      <p class="muted small">Toca <b>F</b> falta · <b>R</b> retraso · <b>J</b> justificada. Sin marcar = presente. 👍 positivo · 👎 negativo · 📕 sin tarea · 🎒 sin material.</p>
-    </div>
+      <p class="small" id="resumen-lista">${al.length ? (resumenAsis({ ...s, asis: Object.fromEntries(al.map(a => [a.id, estado(a)]).filter(x => x[1])) }, al) || `${al.length} presentes`) : 'Sin alumnado en esta clase.'}</p>
+      <p class="muted small">Toca <b>F</b> falta · <b>R</b> retraso · <b>J</b> justificada. Sin marcar = presente. 👍 positivo · 👎 negativo · 📕 sin tarea · 🎒 sin material. Para varios alumnos a la vez: <b>☑️ Varios a la vez</b>. Para un alumno varios días: su ficha › <b>📅 Faltas de varios días</b>.</p>
+    </div>${barra}
     <div class="card"><ul class="lista lista-asis" ${ctx}>${filas}</ul></div>`;
 }
 
@@ -806,6 +818,8 @@ function guardarSesionLista(ds, fn) {
   const s = buscarSesion(ds.clase, ds.fecha, ds.franja) || { clase: ds.clase, fecha: ds.fecha, franja: Number(ds.franja) || ds.franja, hecho: '', pendiente: '', obs: '' };
   const n = { ...s, asis: { ...(s.asis || {}) }, marcas: { ...(s.marcas || {}) } };
   fn(n);
+  // quien no acude nunca lleva falta salvo que se le haya quitado a mano en esta sesión
+  for (const a of alumnosClase(M.get("clases", ds.clase) || { grupos: [] })) if (a.noAcude && !(a.id in n.asis) && !(n.okNoAcude || []).includes(a.id)) n.asis[a.id] = "F";
   M.put('sesiones', n);
   pintar();   // repinta sin mover el scroll
 }
@@ -823,8 +837,8 @@ function vAlumno(id) {
     if (e || ms.length) eventos.push({ f: s.fecha, fr: s.franja, cl, e, ms });
   }
   eventos.sort((x, y) => (y.f + y.fr).localeCompare(x.f + x.fr));
-  return cabecera(h(nombreAl(a)), `<button class="btn mini sec" data-act="alumno" data-grupo="${a.grupo}" data-id="${a.id}">✏️ Editar</button>`, `#grupo/${encodeURIComponent(a.grupo)}`) + `
-    <div class="card"><div class="fila" style="flex-wrap:wrap"><span><b>${h(g?.nombre)}</b> ${g?.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''} ${a.neae ? '<span class="chip tutor">NEAE</span>' : ''} ${a.ficticio ? '<span class="chip ficticio">ficticio</span>' : ''}</span></div>
+  return cabecera(h(nombreAl(a)), `<button class="btn mini sec" data-act="alumno" data-grupo="${a.grupo}" data-id="${a.id}">✏️ Editar</button><button class="btn mini sec" data-act="faltasVariosDias" data-al="${a.id}" title="Poner falta, retraso o justificada en todas sus clases de un periodo">📅 Faltas de varios días</button>`, `#grupo/${encodeURIComponent(a.grupo)}`) + `
+    <div class="card"><div class="fila" style="flex-wrap:wrap"><span><b>${h(g?.nombre)}</b> ${g?.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''} ${a.neae ? '<span class="chip tutor">NEAE</span>' : ''} ${a.noAcude ? '<span class="chip alerta">🚫 No acude</span>' : ''} ${a.ficticio ? '<span class="chip ficticio">ficticio</span>' : ''}</span></div>
       ${a.obs ? `<p class="small">${br(a.obs)}</p>` : ''}</div>
     ${FICHA_EXTRA.map(fn => fn(a)).join('')}
     <div class="card" style="overflow-x:auto"><h2>Asistencia y actitud por materia</h2>
@@ -1041,7 +1055,7 @@ const ACCIONES = {
 
   asis(ds) {
     const c = $('.lista-asis').dataset;
-    guardarSesionLista(c, s => { if (s.asis[ds.al] === ds.k) delete s.asis[ds.al]; else s.asis[ds.al] = ds.k; });
+    guardarSesionLista(c, s => { if (s.asis[ds.al] === ds.k || (!s.asis[ds.al] && ds.k === 'F' && M.get('alumnos', ds.al)?.noAcude && !(s.okNoAcude || []).includes(ds.al))) { delete s.asis[ds.al]; if (M.get('alumnos', ds.al)?.noAcude) s.okNoAcude = [...new Set([...(s.okNoAcude || []), ds.al])]; } else { s.asis[ds.al] = ds.k; if (s.okNoAcude) s.okNoAcude = s.okNoAcude.filter(x => x !== ds.al); } });
   },
   marca(ds) {
     const c = $('.lista-asis').dataset;
@@ -1052,6 +1066,64 @@ const ACCIONES = {
     });
   },
   todosPresentes(ds) { guardarSesionLista(ds, s => { s.asis = {}; }); toast('Todos presentes.'); },
+  selLista() { selLista = !selLista; pintar(); },
+  selTodos({ v }) { document.querySelectorAll('.sel-al').forEach(c => { c.checked = v === '1'; }); },
+  asisVarios({ k }) {
+    const ids = [...document.querySelectorAll('.sel-al:checked')].map(c => c.value); if (!ids.length) return toast('Marca primero las casillas de los alumnos.');
+    const c = $('.lista-asis').dataset;
+    guardarSesionLista(c, s => { for (const id of ids) { if (k) s.asis[id] = k; else { delete s.asis[id]; if (M.get('alumnos', id)?.noAcude) s.okNoAcude = [...new Set([...(s.okNoAcude || []), id])]; } } });
+    toast(`${k ? ESTADOS[k].txt : 'Presente'} para ${ids.length} ${ids.length === 1 ? 'alumno' : 'alumnos'}.`);
+  },
+  marcaVarios({ k }) {
+    const ids = [...document.querySelectorAll('.sel-al:checked')].map(c => c.value); if (!ids.length) return toast('Marca primero las casillas de los alumnos.');
+    const c = $('.lista-asis').dataset;
+    guardarSesionLista(c, s => { for (const id of ids) s.marcas[id] = [...new Set([...(s.marcas[id] || []), k])]; });
+    toast(`${MARCAS[k].txt} para ${ids.length} ${ids.length === 1 ? 'alumno' : 'alumnos'}.`);
+  },
+  // Faltas de un alumno en un periodo: se ponen en todas sus clases conmigo según el horario (salta los días no lectivos)
+  async faltasVariosDias({ al }) {
+    const a = M.get('alumnos', al), cls = clasesDeAlumno(a);
+    const r = await modal(`<h2>📅 Faltas de varios días</h2><p class="small">${h(nombreAl(a))}</p>
+      <div class="fila"><div><label class="campo">Desde</label><input type="date" name="desde" required value="${M.iso(new Date())}"></div><div><label class="campo">Hasta</label><input type="date" name="hasta" required value="${M.iso(new Date())}"></div>
+        <div style="flex:1"><label class="campo">Tipo</label><select name="k">${Object.entries(ESTADOS).map(([k, e]) => `<option value="${k}">${k} · ${e.txt}</option>`).join('')}<option value="">Quitar (presente)</option></select></div></div>
+      <label class="campo">Materias</label>${cls.map(c => `<label class="check"><input type="checkbox" name="cl_${h(c.id)}" checked> ${h(M.get('materias', c.materia)?.nombre || c.nombre)}</label>`).join('')}
+      <label class="check"><input type="checkbox" name="pisar"> Cambiar también las que ya tienen otra anotación (p. ej., F → J al justificar)</label>
+      ${botonesModal('Aplicar')}`);
+    if (!r) return;
+    if (r.hasta < r.desde) return toast('La fecha final es anterior a la inicial.');
+    let n = 0;
+    for (const cl of cls.filter(c => r['cl_' + c.id])) {
+      const fr = M.all('horario', x => x.curso === cursoId && x.clase === cl.id);
+      for (let d = M.deIso(r.desde); M.iso(d) <= r.hasta; d.setDate(d.getDate() + 1)) {
+        const f = M.iso(d); if (CAL.noLectivo(f)) continue;
+        for (const x of fr.filter(x => x.dia === M.DIAS[d.getDay()])) {
+          const s = buscarSesion(cl.id, f, x.franja) || { clase: cl.id, fecha: f, franja: x.franja, hecho: '', pendiente: '', obs: '' };
+          const asis = { ...(s.asis || {}) };
+          if (asis[al] && !r.pisar && asis[al] !== r.k) continue;
+          if (r.k) asis[al] = r.k; else delete asis[al];
+          M.put('sesiones', { ...s, asis, marcas: { ...(s.marcas || {}) } }, { silencioso: true }); n++;
+        }
+      }
+    }
+    M.tocar(); toast(n ? `${r.k ? ESTADOS[r.k].txt : 'Presente'} en ${n} ${n === 1 ? 'clase' : 'clases'}.` : 'No hay clases tuyas en esas fechas.', 4000); pintar();
+  },
+  // Marca como «no acude» a quien tiene NP en alguna prueba de la clase y rellena las faltas de las listas ya pasadas
+  async noAcudeNP({ clase }) {
+    const cl = M.get('clases', clase), al = alumnosClase(cl);
+    const pr = M.all('pruebas', p => p.clase === cl.id);
+    const np = al.filter(a => !a.noAcude && pr.some(p => EV.calif(p.id, a.id)?.np));
+    if (!np.length) return toast(al.some(a => a.noAcude) ? 'Los alumnos con NP ya están marcados como «no acude».' : 'No hay alumnos con NP en esta clase.', 4000);
+    const r = await modal(`<h2>🚫 Alumnos con NP</h2><p class="small">Marca a quién quieres poner como <b>«no acude nunca a clase»</b>. Desde ahora llevarán falta en cada lista, y también en las listas ya pasadas en las que no tengan nada anotado.</p>
+      ${np.map(a => `<label class="check"><input type="checkbox" name="a_${a.id}" checked> ${h(nombreAl(a))}</label>`).join('')}${botonesModal('Marcar')}`);
+    if (!r) return;
+    const ids = np.filter(a => r['a_' + a.id]).map(a => a.id); let n = 0;
+    for (const id of ids) M.put('alumnos', { ...M.get('alumnos', id), noAcude: true }, { silencioso: true });
+    for (const s of M.all('sesiones', s => s.clase === cl.id && (s.asis || s.marcas))) {
+      const add = ids.filter(id => !s.asis?.[id]); if (!add.length) continue;
+      M.put('sesiones', { ...s, asis: { ...(s.asis || {}), ...Object.fromEntries(add.map(id => [id, 'F'])) } }, { silencioso: true }); n += add.length;
+    }
+    M.tocar(); toast(`${ids.length} ${ids.length === 1 ? 'alumno marcado' : 'alumnos marcados'} como «no acude»${n ? ` · ${n} faltas añadidas a listas pasadas` : ''}.`, 5000); pintar();
+  },
 
   async sesion({ clase, fecha, franja, id }) {
     const cl = M.get('clases', clase);
@@ -1108,12 +1180,13 @@ const ACCIONES = {
       <label class="campo">Apellidos</label><input type="text" name="apellidos" value="${h(a?.apellidos)}" required autocomplete="off">
       <label class="campo">Nombre</label><input type="text" name="nombre" value="${h(a?.nombre)}" required autocomplete="off">
       <label class="campo"><input type="checkbox" name="neae" ${a?.neae ? 'checked' : ''}> Necesidades específicas de apoyo educativo (NEAE)</label>
+      <label class="campo"><input type="checkbox" name="noAcude" ${a?.noAcude ? 'checked' : ''}> 🚫 No acude nunca a clase (absentismo): se le pone falta al pasar lista</label>
       ${(() => { const cls = clasesCurso().filter(c => c.grupos.includes(grupo)); return cls.length ? `<label class="campo">Materias que le doy</label>${cls.map(c => `<label class="check"><input type="checkbox" name="cursa_${h(c.id)}" ${!a || cursa(a, c) ? 'checked' : ''}> ${h(M.get('materias', c.materia)?.nombre || c.nombre)}</label>`).join(' ')}<p class="muted small">Desmarca si es de tu grupo (p. ej. tutoria) pero no cursa tu materia: no saldra en esa clase.</p>` : ''; })()}
       <label class="campo">Observaciones de aula</label><textarea name="obs" placeholder="Medidas de atención a la diversidad, ubicación en el aula…">${h(a?.obs)}</textarea>
       ${botonesModal('Guardar', a ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
     if (!r) return;
     if (r._accion === 'borrar') { if (confirm(`¿Borrar a ${a.nombre} ${a.apellidos}?`)) M.borrar('alumnos', a.id); return router(); }
-    M.put('alumnos', { ...(a || {}), grupo, apellidos: r.apellidos.trim(), nombre: r.nombre.trim(), neae: r.neae, obs: r.obs.trim(), noCursa: clasesCurso().filter(c => c.grupos.includes(grupo) && !r['cursa_' + c.id]).map(c => c.id), ficticio: false });
+    M.put('alumnos', { ...(a || {}), grupo, apellidos: r.apellidos.trim(), nombre: r.nombre.trim(), neae: r.neae, noAcude: !!r.noAcude, obs: r.obs.trim(), noCursa: clasesCurso().filter(c => c.grupos.includes(grupo) && !r['cursa_' + c.id]).map(c => c.id), ficticio: false });
     router();
   },
 

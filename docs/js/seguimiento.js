@@ -60,7 +60,7 @@ function avisosClase(cl, f = hoy()) {
     else if (m.dif <= -UMBRAL_SESIONES) out.push({ g: 'info', area: 'Programación', t: `${nom}: vas ${-m.dif} sesiones por delante de la programación. Margen para repaso, SA o salidas.`, href: 'curso' });
     for (const a of m.avisos.filter(a => a.g === 'ko')) out.push({ g: 'ko', area: 'Programación', t: `${nom}: ${a.t}`, href: 'curso' });
   }
-  const al = X.alumnosClase(cl), ev = evActual(f);
+  const al = X.alumnosClase(cl).filter(a => !a.noAcude), ev = evActual(f);   // quien no acude no genera avisos
   // pruebas sin corregir
   for (const p of EV.pruebasDe(cl.id)) {
     if (!p.fecha || p.fecha > sumar(f, -DIAS_CORREGIR) || !al.length) continue;
