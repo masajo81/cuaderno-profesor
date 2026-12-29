@@ -10,8 +10,10 @@ import * as AC from './actas.js';
 import * as CAL from './calendario.js';
 import * as PL from './plantillas.js';
 import * as G from './graficos.js';
+import * as CQ from './cuestionario.js';
 
 let X;            // utilidades de app.js (h, modal, toast…)
+let CUEST = null;
 let tabTut = 'resumen', evTut = 1, selPlano = null, verPlano = null, filtroContacto = '', IMPACTA = null;
 const EVS = { 0: 'Inicial', 1: '1.ª', 2: '2.ª', 3: '3.ª', 4: 'Final' };
 const nomMat = c => AC.MATERIAS_BACH[c] || c;
@@ -42,10 +44,11 @@ export function instalar(ctx) {
   document.addEventListener('dragover', e => { if (e.target.closest?.('.puesto, .sin-sitio')) { e.preventDefault(); e.target.closest('.puesto, .sin-sitio').classList.add('sobre'); } });
   document.addEventListener('dragleave', e => e.target.closest?.('.puesto, .sin-sitio')?.classList.remove('sobre'));
   document.addEventListener('drop', onDrop);
+  CUEST = CQ.instalar({ ...X, ficha, grupoTutoria });
   return {
-    VISTAS: { tutoria: vTutoria, tutalumno: vTutAlumno, tutfam: vTutFam },
-    SECCION: { tutalumno: 'tutoria', tutfam: 'tutoria' },
-    ACCIONES,
+    VISTAS: { tutoria: vTutoria, tutalumno: vTutAlumno, tutfam: vTutFam, ...CUEST.VISTAS },
+    SECCION: { tutalumno: 'tutoria', tutfam: 'tutoria', ...CUEST.SECCION },
+    ACCIONES: { ...ACCIONES, ...CUEST.ACCIONES },
     FICHA: fichaTutoria,
     avisosHoy,
     hayTutoria: () => !!grupoTutoria()
@@ -134,7 +137,7 @@ function tResumen(g, al) {
       <td class="small">${r.cts[0] ? `${X.fechaCorta(r.cts[0].fecha)} · ${CONTACTO[r.cts[0].tipo].split(' ')[0]}` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table>` : '<div class="vacio">El grupo no tiene alumnado.</div>'}
     ${al.some(a => ficha(a.id).procedencia || ficha(a.id).futuro) ? `<details style="margin-top:10px"><summary><b>🧭 Procedencia y proyecto de futuro</b></summary><table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th class="izq">Centro de procedencia</th><th class="izq">Curso anterior</th><th class="izq">Qué quiere estudiar o hacer</th></tr></thead><tbody>${al.map(a => { const f = ficha(a.id); return `<tr class="enlace" data-href="tutalumno/${encodeURIComponent(a.id)}"><td class="izq">${X.h(X.nombreAl(a))}</td><td class="izq">${X.h(f.procedencia || "")}</td><td class="izq">${X.h(f.cursoAnterior || "")}</td><td class="izq small">${X.br(f.futuro || "")}</td></tr>`; }).join("")}</tbody></table></details>` : "" }
-    <p class="muted small">En rojo: asistencia bajo el 85 % (dato de Stilus si lo has importado; si no, el de tus clases con 5 listas o más), ${UMBRAL_AMON} o más incidencias, o 3 o más suspensas. Toca un nombre para abrir su ficha de tutoría.</p></div>`;
+    <p class="muted small">En rojo: asistencia bajo el 85 % (dato de Stilus si lo has importado; si no, el de tus clases con 5 listas o más), ${UMBRAL_AMON} o más incidencias, o 3 o más suspensas. Toca un nombre para abrir su ficha de tutoría.</p></div>` + CUEST.tarjeta(g, al);
 }
 
 // Texto del lote: lista de alumnos (vista del grupo) o aviso «para N alumnos» (ficha del alumno)
@@ -158,7 +161,7 @@ function tFamilias(g, al) {
   const todos = M.all('tut_contactos', c => ids.has(c.alumno) && (!filtroContacto || c.tipo === filtroContacto)).sort(ordenCt);
   const n = t => M.all('tut_contactos', c => ids.has(c.alumno) && c.tipo === t).length;
   const sin = al.filter(a => !contactosDe(a.id).some(contactoReal));
-  return modos + avisoIntentos(al) + `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>Contactos con familias</h2>
+  return modos + avisoIntentos(al) + avisoStilus(al) + `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>Contactos con familias</h2>
       <button class="btn mini no" data-act="nuevoContacto">+ Nuevo contacto</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="reunion" title="Marca las familias que asisten; las demás pueden quedar como «No asiste»">👥 Reunión de familias</button><button class="btn mini sec no" data-act="nuevoContacto" data-tipo="correo" title="Un mismo correo o mensaje de Stilus a varias familias">✉️ Correo / mensaje Stilus a varias familias</button></div>
     <p class="muted small">Cada actuación puede marcar a varios alumnos a la vez y se puede duplicar (📄) con otra fecha u otros alumnos.</p>
     <div class="tabs mini"><button class="${!filtroContacto ? 'on' : ''}" data-act="filtroCt" data-t="">Todos (${M.all('tut_contactos', c => ids.has(c.alumno)).length})</button>${Object.entries(CONTACTO).map(([k, t]) => `<button class="${filtroContacto === k ? 'on' : ''}" data-act="filtroCt" data-t="${k}">${t} (${n(k)})</button>`).join('')}</div>
@@ -372,7 +375,7 @@ function vTutAlumno(id) {
   const a = M.get('alumnos', id); if (!a) return X.cabecera('Alumno no encontrado', '', '#tutoria');
   const f = ficha(id), r = resumenAl(a);
   const dato = (k, t) => f[k] ? `<div><span class="muted small">${t}</span><br>${X.br(f[k])}</div>` : '';
-  const fam = (f.familia || []).map((p, i) => `<li><span class="nom"><b>${X.h(p.nombre || '—')}</b> <span class="muted small">${X.h(p.parentesco || '')}</span>${p.preferente ? ' <span class="chip tutor">contacto preferente</span>' : ''}
+  const fam = (f.familia || []).map((p, i) => `<li><span class="nom"><b>${X.h(p.nombre || '—')}</b> <span class="muted small">${X.h(p.parentesco || '')}</span>${p.preferente ? ' <span class="chip tutor">contacto preferente</span>' : ''}${p.stilus === 'si' ? ' <span class="chip est-j">Stilus ✓</span>' : p.stilus === 'no' ? ' <span class="chip alerta">sin Stilus</span>' : p.stilus === 'nose' ? ' <span class="chip">Stilus ¿?</span>' : ''}
       <div class="small">${p.tel ? `<a href="tel:${X.h(p.tel.replace(/\s/g, ''))}">📞 ${X.h(p.tel)}</a> ` : ''}${p.email ? `<a href="mailto:${X.h(p.email)}">✉️ ${X.h(p.email)}</a>` : ''}</div>${p.notas ? `<div class="small muted">${X.h(p.notas)}</div>` : ''}</span>
       <button class="icono no" data-act="familiar" data-al="${id}" data-i="${i}" title="Editar">✏️</button></li>`).join('');
   const sep = (f.separar || []).map(x => M.get('alumnos', x)).filter(Boolean);
@@ -398,6 +401,7 @@ function vTutAlumno(id) {
     <div class="card"><div class="fila"><h2>🪑 Indicaciones de sitio</h2><button class="icono no" data-act="indicSitio" data-al="${id}" title="Editar">✏️</button></div>
       <p class="small">${f.delante ? '⬆️ <b>Debe sentarse delante.</b><br>' : ''}${sep.length ? `↔️ Separar de: ${sep.map(x => X.h(X.nombreAl(x))).join(', ')}<br>` : ''}${f.motivoSitio ? X.h(f.motivoSitio) : ''}${!f.delante && !sep.length && !f.motivoSitio ? '<span class="muted">Ninguna.</span>' : ''}</p></div>
   </div>
+  ${CUEST.fichaCuest(a)}
   <div class="card"><h2>Historial de tutoría</h2>${tl.length ? `<ul class="lista">${tl.map(x => x.html).join('')}</ul>` : '<div class="vacio">Sin registros todavía.</div>'}</div>`;
 }
 
@@ -597,6 +601,7 @@ const ACCIONES = {
   },
   filtroCt({ t }) { filtroContacto = t; X.pintar(); },
   famModo({ m }) { famModo = m; X.pintar(); },
+  famStilus({ al, i }) { const f = ficha(al), fam = [...(f.familia || [])]; if (!fam[i]) return; fam[i] = { ...fam[i], stilus: 'si', stilusFecha: M.iso(new Date()) }; M.put('tut_fichas', { ...f, familia: fam }); X.toast('Marcado: ya tiene usuario de Stilus.'); X.pintar(); },
   famPer({ p }) { famPer = p; X.pintar(); },
   trimInf({ n }) { trimInf = Number(n); X.pintar(); },
   irFamilias() { tabTut = 'familias'; location.hash = 'tutoria'; X.router(); },
@@ -641,12 +646,13 @@ const ACCIONES = {
       <div class="fila"><div style="flex:2"><label class="campo">Nombre</label><input name="nombre" required value="${X.h(p.nombre || '')}"></div>
         <div style="flex:1"><label class="campo">Parentesco</label><input name="parentesco" list="dl-par" value="${X.h(p.parentesco || '')}"><datalist id="dl-par">${['Madre', 'Padre', 'Tutor/a legal', 'Abuelo/a', 'Otro'].map(x => `<option value="${x}">`).join('')}</datalist></div></div>
       <div class="fila"><div style="flex:1"><label class="campo">Teléfono</label><input type="tel" name="tel" value="${X.h(p.tel || '')}"></div><div style="flex:1"><label class="campo">Correo</label><input type="email" name="email" value="${X.h(p.email || '')}"></div></div>
+      <label class="campo">¿Tiene usuario de Stilus Familias? <span class="muted small">(ver notas y justificar faltas)</span></label><select name="stilus">${[['', 'Sin dato'], ['si', 'Sí'], ['no', 'No'], ['nose', 'No lo sabe']].map(([v, t]) => `<option value="${v}" ${(p.stilus || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <label class="campo">Notas (custodia, horario para llamar…)</label><input name="notas" value="${X.h(p.notas || '')}">
       <label class="check"><input type="checkbox" name="preferente" ${p.preferente ? 'checked' : ''}> Contacto preferente</label>
       ${X.botonesModal('Guardar', i != null ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Quitar</button>' : '')}`);
     if (!r) return;
     if (r._accion === 'borrar') fam.splice(Number(i), 1);
-    else { const { _accion, ...d } = r; if (i != null) fam[Number(i)] = d; else fam.push(d); }
+    else { const { _accion, ...d } = r; if (d.stilus !== (p.stilus || '')) d.stilusFecha = M.iso(new Date()); else if (p.stilusFecha) d.stilusFecha = p.stilusFecha; if (i != null) fam[Number(i)] = d; else fam.push(d); }
     M.put('tut_fichas', { ...f, familia: fam }); X.pintar();
   },
   async indicSitio({ al }) {
@@ -946,4 +952,14 @@ function vTutFam(id) {
     </tbody></table></div>
     <div class="firmas-inf"><div>Fdo.: El/la tutor/a</div></div></div>
   <p class="muted small no-imprimir">Descárgalo con ⬇ PDF o ⬇ Excel.</p>`;
+}
+
+// ---------- Familias sin usuario de Stilus (se marca a mano cuando se dan de alta) ----------
+function avisoStilus(al) {
+  const xs = al.flatMap(a => (ficha(a.id).familia || []).map((p, i) => ({ a, p, i }))).filter(x => x.p.stilus === 'no' || x.p.stilus === 'nose');
+  if (!xs.length) return '';
+  return `<div class="card"><h2>💻 Familias sin usuario de Stilus (${xs.length})</h2>
+    <p class="muted small">No ven las notas ni pueden justificar faltas, y no reciben los mensajes de Stilus: mejor correo o llamada. Cuando se den de alta, márcalo.</p>
+    <ul class="lista">${xs.map(x => `<li><span class="nom"><b class="enlace" data-href="tutalumno/${encodeURIComponent(x.a.id)}">${X.h(X.nombreAl(x.a))}</b> · ${X.h(x.p.nombre || '')} <span class="muted small">${X.h(x.p.parentesco || '')}</span> ${x.p.stilus === 'nose' ? '<span class="chip">no lo sabe</span>' : '<span class="chip alerta">sin Stilus</span>'}</span>
+      <button class="btn mini sec no" data-act="famStilus" data-al="${x.a.id}" data-i="${x.i}">✓ Ya tiene Stilus</button></li>`).join('')}</ul></div>`;
 }

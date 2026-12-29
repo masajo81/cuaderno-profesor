@@ -16,7 +16,7 @@ import * as PAQ from './paquetes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.18.0 · Informes de familias y reorganizacion';
+const VERSION = '0.19.0 · Cuestionario inicial del alumnado';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');

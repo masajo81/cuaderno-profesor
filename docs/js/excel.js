@@ -9,7 +9,7 @@ const TABLA_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 2
 const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = TABLA_CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 
 // ZIP sin compresión (método «stored»): suficiente para un .xlsx
-function zip(archivos) {
+export function zip(archivos, tipo = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
   const partes = [], central = []; let off = 0;
   const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
   for (const [nombre, texto] of archivos) {
@@ -22,7 +22,7 @@ function zip(archivos) {
   }
   const tam = central.reduce((s, x) => s + x.length, 0);
   const fin = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(archivos.length), ...u16(archivos.length), ...u32(tam), ...u32(off), ...u16(0)]);
-  return new Blob([...partes, ...central, fin], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  return new Blob([...partes, ...central, fin], { type: tipo });
 }
 
 const colLetra = i => { let s = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };

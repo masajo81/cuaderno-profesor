@@ -424,3 +424,6 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .diario-mes[open] > summary { margin-bottom: 4px; }
 @media print { .diario-mes:not([open]) > *:not(summary) { display: block; } }
 .sec-aj { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: #666; margin: 22px 4px 6px; }
+/* Cuestionario inicial */
+.tabla.cuest td:first-child { width: 45%; }
+.tabla.cuest ol { margin: 0; padding-left: 18px; }
