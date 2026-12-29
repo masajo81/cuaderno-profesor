@@ -1,6 +1,6 @@
 // Estado compartido de la sesión. Para cambiarlo desde otro módulo, usar los set….
 
-export const VERSION = '0.31.1 · Sin simulacion';
+export const VERSION = '0.31.2 · Simulacion a datos normales';
 export const ocultoRev = () => !!revision?.ocultar;
 export let cursoId = null;
 export const setCurso = v => { cursoId = v; };

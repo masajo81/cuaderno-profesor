@@ -145,9 +145,20 @@ async function entrar() {
   setCurso((await kvGet('cursoActivo')) || M.cursoDeFecha());
   if (!M.get('cursos', cursoId)) { const c = M.all('cursos').sort((a, b) => b.id.localeCompare(a.id))[0]; if (c) setCurso(c.id); }
   if (ST.esPC && ST.estado.permiso === 'granted') await traerPC(false);
+  const n = simAReal();
   await ST.guardarAhora();
   ultimaActividad = Date.now();
   router();
+  if (n) toast(`Simulación del 1.er trimestre: ${n} datos (sesiones, exámenes y tareas) pasan a ser normales.`, 5000);
+}
+// La simulación del 1.er trimestre ya no existe: lo que generó queda como dato normal (cuenta en memoria, dossier y Stilus).
+// Se hace en cada entrada, así también se arregla lo que llegue después desde el otro equipo.
+function simAReal() {
+  let n = 0;
+  for (const col of ['sesiones', 'tareas', 'pruebas', 'avance', 'calendario'])
+    for (const r of M.all(col, r => r.sim)) { const { sim, ...resto } = r; M.put(col, resto, { silencioso: true }); n++; }
+  if (n) M.tocar();
+  return n;
 }
 
 
