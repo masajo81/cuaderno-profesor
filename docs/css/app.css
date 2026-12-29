@@ -458,3 +458,6 @@ body.revision .btn.peligro { display: none; }
 .paso.hecho .num { background: #2e7d32; }
 .paso { margin-bottom: 8px; }
 @media (max-width: 760px) { #revision-bar .rev-det { display: none; } #revision-bar { padding: 4px 10px; } body.revision #vista { padding-top: 34px; } }
+/* Lista: minutos de retraso e incidencia */
+.min-ret { width: 52px; padding: 4px 6px; border-radius: 8px; border: 1px solid #e0b060; margin-left: 2px; font-size: .85rem; }
+.b-marca.b-inc.on { background: #fde2e2; box-shadow: inset 0 0 0 2px #c62828; }

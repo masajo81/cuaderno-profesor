@@ -32,7 +32,7 @@ export const CONV = {
   positivo: { t: 'Reconocimiento positivo', ico: '⭐', cls: 'pos' }
 };
 // Medidas habituales (Decreto 51/2007 de convivencia en CyL, mod. Decreto 23/2014). Texto libre: se pueden escribir otras.
-const MEDIDAS = ['Amonestación (verbal o escrita)', 'Comparecencia ante Jefatura de Estudios', 'Realización de tareas que reparen el daño', 'Tareas en horario no lectivo', 'Modificación temporal del horario', 'Suspensión de actividades extraescolares', 'Cambio de grupo temporal', 'Suspensión del derecho de asistencia a clases (con tareas)', 'Mediación', 'Acuerdo reeducativo', 'Ninguna (solo registro)'];
+export const MEDIDAS = ['Amonestación (verbal o escrita)', 'Comparecencia ante Jefatura de Estudios', 'Realización de tareas que reparen el daño', 'Tareas en horario no lectivo', 'Modificación temporal del horario', 'Suspensión de actividades extraescolares', 'Cambio de grupo temporal', 'Suspensión del derecho de asistencia a clases (con tareas)', 'Mediación', 'Acuerdo reeducativo', 'Ninguna (solo registro)'];
 const AGENDA = { grupal: 'Sesión de tutoría grupal', familias: 'Reunión con familias', evaluacion: 'Sesión de evaluación', tutores: 'Reunión de tutores', orientacion: 'Orientación', otra: 'Otra' };
 const ETIQ = ['Académico', 'Convivencia', 'Emocional', 'Salud', 'Familia', 'Otro'];
 const UMBRAL_AMON = 3;

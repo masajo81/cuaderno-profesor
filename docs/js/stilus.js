@@ -257,7 +257,7 @@ function parte() {
     const al = Object.entries(s.asis).map(([id, e]) => ({ a: M.get('alumnos', id), e })).filter(x => x.a).sort((x, y) => X.nombreAl(x.a).localeCompare(X.nombreAl(y.a), 'es'));
     return `<div class="sti-ses ${s.stilus ? 'hecho' : ''}"><label class="check no-imprimir"><input type="checkbox" class="sti-ok" data-act="stiPasado" data-id="${s.id}" ${s.stilus ? 'checked' : ''}> pasado</label>
       <b>${hora(s.franja)} · ${X.h(cl?.corto || cl?.nombre || '')}</b>
-      <ul>${al.map(x => `<li><span class="chip est-${x.e.toLowerCase()}">${ESTADO[x.e]}</span> ${X.h(X.nombreAl(x.a))}</li>`).join('')}</ul></div>`;
+      <ul>${al.map(x => `<li><span class="chip est-${x.e.toLowerCase()}">${ESTADO[x.e]}${x.e === 'R' && s.retrasos?.[x.a.id] ? ' ' + s.retrasos[x.a.id] + ' min' : ''}</span> ${X.h(X.nombreAl(x.a))}</li>`).join('')}</ul></div>`;
   }).join('')}`;
   return `<div class="card"><div class="fila" style="flex-wrap:wrap"><h2>📤 Parte para Stilus</h2>
       <div class="dia-nav no-imprimir"><button class="icono" data-act="stiSemana" data-d="-7">◀</button><span class="small">Semana del ${X.fechaCorta(semana)}</span><button class="icono" data-act="stiSemana" data-d="7">▶</button>

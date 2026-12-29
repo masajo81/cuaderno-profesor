@@ -19,8 +19,9 @@ import * as EXP from './expediente.js';
 import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
+import * as INC from './incidencias.js';
 
-const VERSION = '0.24.4 · Tarjetas de clases iguales';
+const VERSION = '0.25.0 · Incidencias y minutos de retraso en la lista';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -910,8 +911,10 @@ function vLista(claseId, fecha, franja) {
       <span class="nom" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, varios)}${h(nombreAl(a))}${a.neae ? ' <span class="chip tutor">NEAE</span>' : ''}${a.noAcude ? ' <span class="chip alerta" title="No acude nunca a clase: se le pone falta al pasar lista">🚫 No acude</span>' : ''}</span>
       <span class="botones">
         ${Object.keys(ESTADOS).map(k => `<button class="b-est b-${ESTADOS[k].cls} ${e === k ? 'on' : ''}" data-act="asis" data-al="${a.id}" data-k="${k}" title="${ESTADOS[k].txt}">${k}</button>`).join('')}
+        ${e === 'R' ? `<input type="number" class="min-ret" data-al="${a.id}" min="1" max="60" inputmode="numeric" placeholder="min" title="Minutos de retraso (opcional)" value="${s.retrasos?.[a.id] ?? ''}">` : ''}
         <span class="sep"></span>
         ${Object.entries(MARCAS).map(([k, m]) => `<button class="b-marca ${ms.includes(k) ? 'on' : ''}" data-act="marca" data-al="${a.id}" data-k="${k}" title="${m.txt}">${m.ico}</button>`).join('')}
+        ${(n => `<button class="b-marca b-inc ${n ? 'on' : ''}" data-act="incLista" data-al="${a.id}" title="Incidencia de convivencia${n ? ' (' + n + ' en esta clase)' : ''}">⚠️${n > 1 ? n : ''}</button>`)(INC.deHoy(a.id, cl.id, fecha, franja).length)}
       </span></li>`;
   }).join('');
   const ctx = `data-clase="${cl.id}" data-fecha="${fecha}" data-franja="${franja}"`;
@@ -928,7 +931,7 @@ function vLista(claseId, fecha, franja) {
         <button class="btn mini sec no ${selLista ? 'on' : ''}" data-act="selLista">☑️ Varios a la vez</button>
         <button class="btn mini no" data-act="sesion" ${ctx}>✏️ Anotar sesión</button></div>
       <p class="small" id="resumen-lista">${al.length ? (resumenAsis({ ...s, asis: Object.fromEntries(al.map(a => [a.id, estado(a)]).filter(x => x[1])) }, al) || `${al.length} presentes`) : 'Sin alumnado en esta clase.'}</p>
-      <p class="muted small">Toca <b>F</b> falta · <b>R</b> retraso · <b>J</b> justificada. Sin marcar = presente. 👍 positivo · 👎 negativo · 📕 sin tarea · 🎒 sin material. Para varios alumnos a la vez: <b>☑️ Varios a la vez</b>. Para un alumno varios días: su ficha › <b>📅 Faltas de varios días</b>.</p>
+      <p class="muted small">Toca <b>F</b> falta · <b>R</b> retraso (puedes anotar los minutos) · <b>J</b> justificada. Sin marcar = presente. 👍 positivo · 👎 negativo · 📕 sin tarea · 🎒 sin material. <b>⚠️</b> incidencia de convivencia. Para varios alumnos a la vez: <b>☑️ Varios a la vez</b>. Para un alumno varios días: su ficha › <b>📅 Faltas de varios días</b>.</p>
     </div>${barra}
     <div class="card"><ul class="lista lista-asis" ${ctx}>${filas}</ul></div>`;
 }
@@ -953,7 +956,7 @@ function vAlumno(id) {
   const eventos = [];
   for (const cl of cls) for (const s of M.all('sesiones', s => s.clase === cl.id)) {
     const e = s.asis?.[a.id], ms = s.marcas?.[a.id] || [];
-    if (e || ms.length) eventos.push({ f: s.fecha, fr: s.franja, cl, e, ms });
+    if (e || ms.length) eventos.push({ f: s.fecha, fr: s.franja, cl, e, ms, min: e === 'R' ? s.retrasos?.[a.id] : null });
   }
   eventos.sort((x, y) => (y.f + y.fr).localeCompare(x.f + x.fr));
   return cabecera(h(nombreAl(a)), `<button class="btn mini sec" data-act="alumno" data-grupo="${a.grupo}" data-id="${a.id}">✏️ Editar</button><button class="btn mini sec" data-act="faltasVariosDias" data-al="${a.id}" title="Poner falta, retraso o justificada en todas sus clases de un periodo">📅 Faltas de varios días</button>`, `#grupo/${encodeURIComponent(a.grupo)}`) + `
@@ -966,7 +969,7 @@ function vAlumno(id) {
       </tbody></table></div>
     <div class="card"><h2>Historial</h2>
       ${eventos.length ? `<ul class="lista">${eventos.slice(0, 60).map(ev => `<li><span class="small" style="width:92px">${fechaCorta(ev.f)}</span><span class="nom small"><span class="punto" style="background:${colorClase(ev.cl)}"></span>${h(ev.cl.corto || ev.cl.nombre)}</span>
-        ${ev.e ? `<span class="chip est-${ESTADOS[ev.e].cls}">${ESTADOS[ev.e].txt}</span>` : ''}${ev.ms.map(m => `<span title="${MARCAS[m].txt}">${MARCAS[m].ico}</span>`).join('')}</li>`).join('')}</ul>` : '<div class="vacio">Sin faltas ni anotaciones.</div>'}
+        ${ev.e ? `<span class="chip est-${ESTADOS[ev.e].cls}">${ESTADOS[ev.e].txt}${ev.min ? ' ' + ev.min + ' min' : ''}</span>` : ''}${ev.ms.map(m => `<span title="${MARCAS[m].txt}">${MARCAS[m].ico}</span>`).join('')}</li>`).join('')}</ul>` : '<div class="vacio">Sin faltas ni anotaciones.</div>'}
     </div>`;
 }
 // Las fases siguientes (notas, tutoría) añaden bloques a la ficha aquí.
@@ -1150,6 +1153,7 @@ document.addEventListener('change', async e => {
   }
   if (IMP && e.target.matches('.imp-evs')) { IMP.evs = [...document.querySelectorAll('.imp-evs:checked')].map(x => Number(x.value)); pintar(); }
   if (e.target.classList.contains('nota-in')) guardarNotaInput(e.target);
+  if (e.target.classList.contains('min-ret')) { const v = Number(e.target.value), al = e.target.dataset.al; guardarSesionLista($('.lista-asis').dataset, s => { s.retrasos = { ...(s.retrasos || {}) }; if (v > 0) s.retrasos[al] = Math.round(v); else delete s.retrasos[al]; }); }
 });
 function guardarNotaInput(inp) {
   const t = inp.value.trim().toUpperCase(), { p, al } = inp.dataset;
@@ -1692,6 +1696,8 @@ function aplicarHorario(cfg) {
     activarCurso: async c => { cursoId = c; await kvSet('cursoActivo', c); },
     copiaAntes: async () => { if (ST.esPC && ST.estado.permiso === 'granted') await ST.guardarAhora({ forzarCopia: true }); else await copiaMovil(); } });
   Object.assign(VISTAS, PV.VISTAS); Object.assign(SECCION, PV.SECCION); Object.assign(ACCIONES, PV.ACCIONES); privTarjeta = PV.tarjeta;
+  const IC = INC.instalar({ h, modal, botonesModal, dictarBtn, toast, pintar, nombreAl, fechaCorta, curso });
+  Object.assign(ACCIONES, IC.ACCIONES); FICHA_EXTRA.push(IC.FICHA);
 }
 
 // ======================================================================
