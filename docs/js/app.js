@@ -20,6 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 import * as INC from './incidencias.js';
+import { logoInicial } from './centro.js';
 import { ACC_CUENTA, copiaMovil, traerPC, vAjustes } from './cuenta.js';
 import { alumnosClase, alumnosDe, alumnosVista, clasesCurso, clasesDeAlumno, clsNota, colorClase, curso, fmt, gTag, grupoSel, gruposCurso, nombreAl, statsAlumno, verColores } from './datos.js';
 import { VERSION, ajustes, cursoId, setAjustes, setCurso } from './estado.js';
@@ -106,7 +107,7 @@ function formBienvenida() {
       <input type="password" name="p1" required minlength="8" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
       <label class="campo">Repítela</label>
       <input type="password" name="p2" required minlength="8" autocomplete="new-password">
-      <p class="muted small">⚠️ Cifra todos los datos. <b>Si la olvidas no se pueden recuperar.</b> Usa la misma en el PC y en el móvil.</p>
+      <p class="muted small">⚠️ Cifra todos los datos. Usa la misma en el PC y en el móvil. Al entrar, crea tu <b>clave de recuperación</b> por si la olvidas.</p>
       <div class="err" id="err"></div>
       <button class="btn ancho" value="nuevo">Empezar de cero</button>
       <div class="sep">— ¿Ya usas el cuaderno en otro dispositivo? —</div>
@@ -270,6 +271,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-act=
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!recargado && !C.unlocked()) { recargado = true; location.reload(); } });
   }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  await logoInicial();
   await ST.initCarpeta();
   await pantallaBloqueo();
 })();

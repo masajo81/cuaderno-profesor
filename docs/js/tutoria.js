@@ -5,6 +5,7 @@
 // Todo se guarda en el cuaderno cifrado (colecciones tut_*).
 // ======================================================================
 import * as M from './model.js';
+import { centro } from './centro.js';
 import * as EV from './evaluacion.js';
 import * as AC from './actas.js';
 import * as CAL from './calendario.js';
@@ -940,7 +941,7 @@ function vTutFam(id) {
   const n = Object.keys(CONTACTO).map(k => ({ k, r: cts.filter(c => c.tipo === k && contactoReal(c)).length, i: cts.filter(c => c.tipo === k && !contactoReal(c)).length })).filter(x => x.r || x.i);
   return X.cabecera(`👪 Actuaciones con la familia`, `<button class="btn mini sec" data-href="tutalumno/${encodeURIComponent(id)}">Ficha de tutoría</button>`, `#tutalumno/${encodeURIComponent(id)}`) + `
   <div class="card informe-tut"><h2>Registro de actuaciones con la familia</h2>
-    <p class="small"><b>Alumno/a:</b> ${X.h(X.nombreAl(a))} · <b>Grupo:</b> ${X.h(g?.nombre || '')}${fam ? ` · <b>Familia:</b> ${fam}` : ''}<br><span class="muted">IES Zorrilla · elaborado el ${X.fechaCorta(hoy())}</span></p>
+    <p class="small"><b>Alumno/a:</b> ${X.h(X.nombreAl(a))} · <b>Grupo:</b> ${X.h(g?.nombre || '')}${fam ? ` · <b>Familia:</b> ${fam}` : ''}<br><span class="muted">${X.h(centro().nombre) || ''}${centro().nombre ? ' · ' : ''}elaborado el ${X.fechaCorta(hoy())}</span></p>
     <div class="rejilla kpis"><div><b>${e.reales.length}</b><span>contactos reales</span></div><div><b>${e.intentos.length}</b><span>intentos sin éxito</span></div>
       <div><b>${e.ultReal ? X.fechaCorta(e.ultReal) : '—'}</b><span>último contacto real</span></div><div><b>${e.seguidos}</b><span>intentos desde entonces</span></div></div>
     ${e.seguidos >= UMBRAL_INTENTOS ? `<div class="aviso"><span>📵 ${e.seguidos} intentos seguidos sin contacto real. Prueba otra vía y, si sigue sin respuesta, comunícalo a Jefatura de Estudios.</span></div>` : ''}

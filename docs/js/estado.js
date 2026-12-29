@@ -1,6 +1,6 @@
 // Estado compartido de la sesión. Para cambiarlo desde otro módulo, usar los set….
 
-export const VERSION = '0.29.0 · Codigo dividido en modulos';
+export const VERSION = '0.30.0 · Mi centro y programacion a mano';
 export const ocultoRev = () => !!revision?.ocultar;
 export let cursoId = null;
 export const setCurso = v => { cursoId = v; };

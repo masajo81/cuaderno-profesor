@@ -3,6 +3,7 @@
 //  · Informe de calificación de un alumno (para reclamaciones): cómo sale su nota, prueba a prueba y criterio a criterio.
 //  · Dossier de una clase: programación, criterios, instrumentos, pruebas, resultados, asistencia y diversidad.
 import * as M from './model.js';
+import { cabeceraDoc } from './centro.js';
 import * as EV from './evaluacion.js';
 import * as COMP from './competencias.js';
 import * as CU from './curriculo.js';
@@ -137,7 +138,7 @@ const ACCIONES = {
 
 // ---------------- Comunes ----------------
 const pct = (a, b) => b ? Math.round(a * 100 / b) + ' %' : '—';
-const cabDoc = (tit, sub) => { const c = X.curso?.() || {}; return `<div class="acta-cab"><img src="img/logo-ies.png" alt="IES Zorrilla"><div><b>IES ZORRILLA · VALLADOLID</b><br><span class="small">Curso ${X.h(c.nombre || c.id || '')}${sub ? ' · ' + sub : ''}</span></div><img src="img/logo-ms.png" alt="" style="margin-left:auto"></div><h2 class="acta-tit">${tit}</h2>`; };
+const cabDoc = (tit, sub) => `${cabeceraDoc(sub)}<h2 class="acta-tit">${tit}</h2>`;
 const notaTxt = c => { if (!c) return '—'; if (c.np) return 'NP'; const b = EV.bruto(c); return b == null ? '—' : X.fmt(b); };
 const tablaPonderacion = (clId, evs) => !conPesos ? `<p class="small">Instrumentos: ${Object.keys(EV.TIPOS).filter(t => evs.some(e => Number(EV.ponderacion(clId, e)[t]))).map(t => X.h(EV.TIPOS[t])).join(' · ')}.</p>` : `<table class="tabla"><thead><tr><th class="izq">Instrumento</th>${evs.map(e => `<th>${e}.ª ev.</th>`).join('')}</tr></thead><tbody>
   ${Object.keys(EV.TIPOS).filter(t => evs.some(e => Number(EV.ponderacion(clId, e)[t]))).map(t => `<tr><td class="izq">${X.h(EV.TIPOS[t])}</td>${evs.map(e => `<td>${Number(EV.ponderacion(clId, e)[t]) || 0} %</td>`).join('')}</tr>`).join('')}</tbody></table>`;

@@ -99,6 +99,36 @@ await prueba('Texto de una Orden (fechas escritas)', () => {
   cierto(r.noLectivos.some(x => x[1] === 'Vacaciones de Navidad' && x[2] === '2028-01-09'), 'Navidad');
 });
 
+// ---------- Mi centro y programación a mano ----------
+const K = await import('./centro.js'), N = await import('./notas.js');
+await prueba('Horas de clase: sesiones numeradas y recreo', () => {
+  igual(K.leerFranjas('8:30-9:25\nRecreo 9:25-9:55\n09:55-10:50').map(f => `${f.n} ${f.inicio}`), ['1 08:30', 'recreo 09:25', '2 09:55']);
+  return lanza(() => K.leerFranjas('09:00-10:00\n09:30-10:30'), 'antes');
+});
+await prueba('Centro: «IES Zorrilla (Valladolid)» se separa en nombre y localidad', () => {
+  igual(K.centro({ centro: 'IES Zorrilla (Valladolid)' }), { nombre: 'IES Zorrilla', localidad: 'Valladolid', logo: 'img/logo-ies.png', ms: true });
+  igual(K.centro({ centro: 'IES Otro', localidad: 'Soria', logoMS: false }).logo, '');
+});
+await prueba('Programación a mano: unidades', () => {
+  const u = N.leerUnidades('1. El relieve | 1 | 8 | Septiembre\nLos climas | 2\n');
+  igual(u.map(x => [x.n, x.titulo, x.trimestre, x.sesiones]), [[1, 'El relieve', 1, 8], [2, 'Los climas', 2, null]]);
+  return lanza(() => N.leerUnidades('1. A | 4'), 'Trimestre');
+});
+await prueba('Programación a mano: criterios (conserva lo que no se edita)', async () => {
+  const c = N.leerCriterios('1.1 | Localizar | 10 | ccl2, stem4\n2.1 | Explicar | 5,5', [{ id: '1.1', saberes: ['A.1'] }]);
+  igual(c.map(x => [x.id, x.ce, x.peso, x.descriptores.join(' ')]), [['1.1', 1, 10, 'CCL2 STEM4'], ['2.1', 2, 5.5, '']]);
+  igual(c[0].saberes, ['A.1']);
+  await lanza(() => N.leerCriterios('1.1 | a\n1.1 | b'), 'repetido');
+});
+await prueba('Programación a mano: saberes de cada criterio', async () => {
+  const s = N.leerSaberes('A | Retos del mundo\na.1 | Fuentes\nB.2 | Ciudades');
+  igual(s.map(x => x.id), ['A', 'A.1', 'B.2']);
+  const c = N.leerCriterios('1.1 | Localizar | 10 | | a.1 b.2\n1.2 | Explicar | 5 | | -', [{ id: '1.2', saberes: ['A.1'] }], s);
+  igual(c.map(x => x.saberes), [['A.1', 'B.2'], []]);
+  await lanza(() => N.leerCriterios('1.1 | a | 10 | | C.9', [], s), 'no está');
+  await lanza(() => N.leerSaberes('1.1 | mal'), 'código');
+});
+
 M.reset(); C.clearPassword();
 // ---------- resultado ----------
 const ok = res.filter(r => r[0]).length;

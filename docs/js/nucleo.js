@@ -5,6 +5,7 @@ import * as ST from './storage.js';
 import * as EV from './evaluacion.js';
 import * as CAL from './calendario.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
+import { aplicarLogo } from './centro.js';
 import { curso, gruposCurso, nombreAl } from './datos.js';
 import { cursoId, ocultoRev } from './estado.js';
 import { $, etiquetarIconos, h, horaMin } from './ui.js';
@@ -63,6 +64,7 @@ export function pintar() {
   $('#nav a[data-v="tutoria"]')?.classList.toggle('hidden', !gruposCurso().some(g => g.tutoria) || ocultoRev());
   $('#vista').innerHTML = ocultoRev() && /^tut/.test(v) ? cabecera('Tutoría') + '<div class="card vacio">👁 Oculto en el modo revisión: datos confidenciales de tutoría.</div>' : fn(...args.map(decodeURIComponent));
   pintarEstado();
+  aplicarLogo();
   etiquetarIconos($('#vista'));
 }
 export function router() { pintar(); window.scrollTo(0, 0); }

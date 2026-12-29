@@ -255,7 +255,7 @@ export function titulo(s) { return s.toLowerCase().replace(/(^|[\s\-'])(\p{L})/g
 export const TRIM = { 1: '1.ª evaluación', 2: '2.ª evaluación', 3: '3.ª evaluación' };
 export function vProgramacion(cl) {
   const cur = CU.curriculoDe(cl.materia);
-  if (!cur) return `<div class="card"><h2>📚 Programación</h2><div class="vacio">Aún no está cargada la programación de esta materia.<br>Ve a <b>Ajustes › Programaciones</b> y carga <b>config/curriculo_2026-27.json</b>.</div></div>`;
+  if (!cur) return `<div class="card"><h2>📚 Programación</h2><div class="vacio">Aún no hay programación de esta materia.<br>Créala aquí o, si tienes el archivo, cárgala en <b>Ajustes › Programaciones</b>.<br><button class="btn" data-act="editarProgramacion" data-clase="${cl.id}" style="margin-top:10px">✏️ Crear la programación</button></div></div>`;
   const av = CU.avanceDe(cl.id), usadas = CU.sesionesPorUnidad(cl.id), hechas = new Set(av.hechas || []);
   const nHechas = cur.unidades.filter(u => hechas.has(u.n)).length;
   const pct = cur.unidades.length ? Math.round(100 * nHechas / cur.unidades.length) : 0;
@@ -271,7 +271,7 @@ export function vProgramacion(cl) {
   const bloques = (cur.saberes || []).filter(s => !s.id.includes('.'));
   const saberesHtml = bloques.map(b => `<details class="bloque"><summary><b>${h(b.id)}. ${h(b.texto)}</b> <span class="muted small">(${cur.saberes.filter(s => s.id.startsWith(b.id + '.')).length})</span></summary><ul class="saberes">${cur.saberes.filter(s => s.id.startsWith(b.id + '.')).map(s => `<li class="${s.id.split('.').length > 2 ? 'sub' : ''}"><b>${h(s.id)}</b> ${h(s.texto)}</li>`).join('')}</ul></details>`).join('');
   const crit = cur.criterios.map(c => `<tr><td><b>${h(c.id)}</b></td><td class="izq small">${h(c.texto)}<div class="muted">${(c.descriptores || []).map(d => `<span class="chip">${h(d)}</span>`).join(' ')}${c.saberes?.length ? ` · Saberes: ${c.saberes.map(s => `<abbr title="${h(sab[s] || '')}">${h(s)}</abbr>`).join(', ')}` : ''}</div></td><td><b>${String(c.peso ?? '—').replace('.', ',')} %</b></td></tr>`).join('');
-  return `<div class="card"><div class="fila"><h2>Unidades · ${nHechas}/${cur.unidades.length} dadas</h2><span class="chip">${pct} %</span></div>
+  return `<div class="card"><div class="fila"><h2>Unidades · ${nHechas}/${cur.unidades.length} dadas</h2><span class="chip">${pct} %</span><button class="btn mini sec no no-imprimir" data-act="editarProgramacion" data-clase="${cl.id}" style="margin-left:auto">✏️ Editar</button></div>
       <div class="barra"><span style="width:${pct}%"></span></div>
       <p class="muted small">▶ marca la unidad en curso. ✓ la da por terminada. Las sesiones se cuentan con la unidad que elijas al anotar cada clase.</p>
       ${unidades}</div>
@@ -317,7 +317,83 @@ export async function prepararImportacion(files, claseDefecto) {
 
 
 // ---------- Acciones (data-act) ----------
+// ---------- Programación a mano (sin archivo): unidades y criterios, una línea por elemento ----------
+const textoUnidades = us => (us || []).map(u => [`${u.n}. ${u.titulo}`, u.trimestre || '', u.sesiones || '', u.cuando || ''].join(' | ').replace(/( \| )+$/, '')).join('\n');
+const textoCriterios = cs => (cs || []).map(c => [c.id, c.texto, c.peso ?? '', (c.descriptores || []).join(' '), (c.saberes || []).join(' ')].join(' | ').replace(/( \| )+$/, '')).join('\n');
+export function leerUnidades(txt, previas = []) {
+  const out = [], usados = new Set(), lineas = String(txt || '').split('\n').map(x => x.trim()).filter(Boolean);
+  // las unidades sin número van detrás del mayor número usado (en el texto o antes)
+  let sig = Math.max(0, ...previas.map(u => u.n), ...lineas.map(l => Number((l.match(/^(\d+)\s*[.)-]/) || [])[1] || 0))) + 1;
+  for (const lin of lineas) {
+    const [a, t = '', s = '', cuando = ''] = lin.split('|').map(x => x.trim());
+    const m = a.match(/^(\d+)\s*[.)-]\s*(.*)$/), titulo = (m ? m[2] : a).trim();
+    if (!titulo) throw new Error(`Falta el título en «${lin}».`);
+    let n = m ? Number(m[1]) : sig++; if (usados.has(n)) throw new Error(`El número ${n} está repetido.`); usados.add(n);
+    const trimestre = t ? Number(String(t).replace(/\D/g, '')) : 1;
+    if (![1, 2, 3].includes(trimestre)) throw new Error(`Trimestre no válido en «${lin}» (1, 2 o 3).`);
+    const ses = s ? Number(String(s).replace(/\D/g, '')) : null;
+    const prev = previas.find(u => u.n === n) || {};
+    out.push({ ...prev, n, titulo, trimestre, sesiones: ses || null, cuando });
+  }
+  return out;
+}
+const textoSaberes = ss => (ss || []).map(x => `${x.id} | ${x.texto}`).join('\n');
+export function leerSaberes(txt) {
+  const out = [], ids = new Set();
+  for (const lin of String(txt || '').split('\n').map(x => x.trim()).filter(Boolean)) {
+    const i = lin.indexOf('|'), id = (i < 0 ? lin : lin.slice(0, i)).trim().toUpperCase(), texto = i < 0 ? '' : lin.slice(i + 1).trim();
+    if (!/^[A-ZÑ]+(\.\d+)*$/.test(id)) throw new Error(`«${lin}»: empieza por el código del saber (p. ej., A o A.1).`);
+    if (ids.has(id)) throw new Error(`El saber ${id} está repetido.`); ids.add(id);
+    if (!texto) throw new Error(`Falta el texto del saber ${id}.`);
+    out.push({ id, texto });
+  }
+  return out;
+}
+export function leerCriterios(txt, previos = [], saberes = null) {
+  const out = [], ids = new Set(), validos = saberes?.length ? new Set(saberes.map(x => x.id)) : null;
+  for (const lin of String(txt || '').split('\n').map(x => x.trim()).filter(Boolean)) {
+    const [id, texto = '', peso = '', desc = '', sab] = lin.split('|').map(x => x.trim());
+    if (!/^\d+(\.\d+)*$/.test(id)) throw new Error(`«${lin}»: empieza por el número del criterio (p. ej., 1.1).`);
+    if (ids.has(id)) throw new Error(`El criterio ${id} está repetido.`); ids.add(id);
+    if (!texto) throw new Error(`Falta el texto del criterio ${id}.`);
+    const p = peso === '' ? null : Number(peso.replace(',', '.').replace('%', ''));
+    if (p != null && (isNaN(p) || p < 0 || p > 100)) throw new Error(`Peso no válido en el criterio ${id}.`);
+    const prev = previos.find(c => c.id === id) || {};
+    // saberes: sin 5.ª parte se conservan; «-» los quita
+    const sabs = sab == null || sab === '' ? (prev.saberes || []) : sab === '-' ? [] : sab.split(/[\s,;]+/).filter(Boolean).map(x => x.toUpperCase());
+    const mal = validos && sabs.find(x => !validos.has(x));
+    if (mal) throw new Error(`Criterio ${id}: el saber ${mal} no está en la lista de saberes.`);
+    out.push({ ...prev, id, ce: Number(id.split('.')[0]), texto, peso: p, descriptores: desc ? desc.split(/[\s,;]+/).filter(Boolean).map(d => d.toUpperCase()) : (prev.descriptores || []), saberes: sabs });
+  }
+  return out;
+}
+async function editarProgramacion(clase) {
+  const cl = M.get('clases', clase), mat = M.get('materias', cl.materia), cur = CU.curriculoDe(cl.materia);
+  const r = await modal(`<h2>✏️ Programación · ${h(mat?.nombre || '')}</h2>
+    <p class="muted small">Vale para todas tus clases de esta materia. Una línea por elemento; separa las partes con «|».</p>
+    <label class="campo">Unidades: número. título | trimestre | sesiones | cuándo</label>
+    <textarea name="u" rows="8" style="font-family:monospace" placeholder="1. El relieve de España | 1 | 8 | Septiembre-octubre&#10;2. Los climas | 1 | 6">${h(textoUnidades(cur?.unidades))}</textarea>
+    <label class="campo">Criterios de evaluación: número | texto | peso % | competencias | saberes</label>
+    <textarea name="c" rows="8" style="font-family:monospace" placeholder="1.1 | Identificar los rasgos del relieve… | 10 | CCL2 STEM4 | A.1 A.2">${h(textoCriterios(cur?.criterios))}</textarea>
+    <p class="muted small">Peso, competencias y saberes son opcionales. Los pesos deberían sumar 100. Escribe «-» en saberes para quitarlos.</p>
+    <details ${cur?.saberes?.length ? '' : 'open'}><summary class="campo">Saberes básicos (contenidos): código | texto</summary>
+    <textarea name="s" rows="8" style="font-family:monospace;width:100%" placeholder="A | Retos del mundo actual&#10;A.1 | Fuentes de información…">${h(textoSaberes(cur?.saberes))}</textarea>
+    <p class="muted small">Una letra por bloque (A, B, C) y A.1, A.2… por saber.</p></details>
+    <div class="err" id="pro-err"></div>${botonesModal('Guardar')}`, {
+    onOpen: f => f.querySelector('button[value=ok]').addEventListener('click', ev => {
+      try { leerUnidades(f.u.value, cur?.unidades); leerCriterios(f.c.value, cur?.criterios, leerSaberes(f.s.value)); } catch (e) { ev.preventDefault(); f.querySelector('#pro-err').textContent = e.message; }
+    })
+  });
+  if (!r) return;
+  if (cur && r.u.trim() === textoUnidades(cur.unidades) && r.c.trim() === textoCriterios(cur.criterios) && r.s.trim() === textoSaberes(cur.saberes)) return toast('Sin cambios.');
+  const unidades = leerUnidades(r.u, cur?.unidades), saberes = leerSaberes(r.s), criterios = leerCriterios(r.c, cur?.criterios, saberes);
+  M.put('curriculo', { instrumentos: [], saberes: [], reparto: null, notas: '', ...(cur || {}), id: cl.materia, curso: cl.curso || cursoId, materia: cl.materia, unidades, criterios, saberes, fuente: cur?.fuente && !/a mano/.test(cur.fuente) ? cur.fuente + ' · retocada a mano' : (cur?.fuente || 'Introducida a mano') });
+  const suma = criterios.reduce((s, c) => s + (c.peso || 0), 0);
+  toast(`Programación guardada: ${unidades.length} unidades y ${criterios.length} criterios${criterios.some(c => c.peso != null) && Math.round(suma) !== 100 ? ` (los pesos suman ${String(EV.r2(suma)).replace('.', ',')} %)` : ''}.`, 5000); pintar();
+}
+
 export const ACC_NOTAS = {
+  async editarProgramacion({ clase }) { await editarProgramacion(clase); },
   async nuevaRubrica({ base }) {
     const b = base ? EV.rubricaPorId(base) : null;
     await formRubrica(b ? { nombre: 'Copia de ' + b.nombre, niveles: b.niveles, criterios: b.criterios.map(c => ({ ...c, d: [...(c.d || [])] })) } : { nombre: '', niveles: 4, criterios: [] });

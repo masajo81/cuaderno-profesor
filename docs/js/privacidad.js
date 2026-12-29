@@ -136,7 +136,8 @@ const ACCIONES = {
     X.toast(`Limpieza hecha: ${n} registros.`); X.pintar();
   },
   async nuevoCurso({ c }) {
-    if (!M.get('cursos', c)) M.put('cursos', { id: c, nombre: c, centro: X.curso()?.centro || '' });
-    await X.activarCurso(c); X.toast(`Curso activo: ${c}. Ahora carga el horario.`); X.pintar();
+    const a = X.curso() || {};   // el centro, el logo y las horas pasan al curso nuevo
+    if (!M.get('cursos', c)) M.put('cursos', { id: c, nombre: c, centro: a.centro || '', localidad: a.localidad, logo: a.logo, logoMS: a.logoMS, franjas: a.franjas });
+    await X.activarCurso(c); X.toast(`Curso activo: ${c}. Ahora carga el horario o crea tus clases.`); X.pintar();
   }
 };

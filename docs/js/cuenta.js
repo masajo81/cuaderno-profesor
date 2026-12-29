@@ -9,6 +9,7 @@ import * as EV from './evaluacion.js';
 import * as CAL from './calendario.js';
 import { curso, fmt } from './datos.js';
 import { VERSION, ajustes, cursoId, revision, setCurso, setRevision } from './estado.js';
+import { centro, editarCentro, tarjetaCentro } from './centro.js';
 import { ACCIONES, cabecera, imprimir, pintar, router } from './nucleo.js';
 import { $, botonesModal, elegirArchivo, fechaCorta, h, modal, pedirPass, toast } from './ui.js';
 import { TARJ } from './vistas.js';
@@ -78,6 +79,7 @@ export function vAjustes() {
     </div>`;
   return cabecera('Ajustes') + '<h2 class="sec-aj">💾 Guardado y móvil</h2>' + (ST.esPC ? pc : movil) + `
     <h2 class="sec-aj">🗓️ Este curso: horario, programaciones e importar</h2>
+    ${tarjetaCentro()}
     <div class="card"><h2>🗓️ Curso y horario</h2>
       <label class="campo">Curso escolar activo</label>
       <select data-act="cambiarCurso" id="sel-curso">${cursos.sort().reverse().map(c => `<option ${c === cursoId ? 'selected' : ''}>${h(c)}</option>`).join('')}</select>
@@ -92,7 +94,7 @@ export function vAjustes() {
         ${ST.esPC && e.permiso === 'granted' ? '<button class="btn mini sec no" data-act="curriculoCarpeta">📂 Cargar de la carpeta (config/)</button>' : ''}
         <button class="btn mini sec no" data-act="curriculoArchivo">📄 Importar archivo</button>
       </div>
-      <p class="muted small">Se guardan cifradas dentro del cuaderno y pasan al móvil con Enviar/Traer.</p>
+      <p class="muted small">También puedes crearlas o retocarlas a mano: en cada clase, pestaña <b>Programación › ✏️</b>. Se guardan cifradas y pasan al móvil con Enviar/Traer.</p>
     </div>
     ${CAL.tarjetaAjustes()}
     <div class="card"><h2>🎯 Escala de calificación</h2>
@@ -142,7 +144,7 @@ export function vAjustes() {
         <button class="btn mini peligro no" data-act="borrarTodo">Borrar datos de este dispositivo</button>
       </div>
       <p class="muted small">Versión ${VERSION}. Los datos solo se guardan en este dispositivo y en tu OneDrive, siempre cifrados.</p>
-      <div class="fila" style="margin-top:12px;align-items:center"><img src="img/logo-ms.png" alt="MS Historia" style="width:64px;flex:none"><img src="img/logo-ies.png" alt="IES Zorrilla Valladolid" style="max-width:240px;width:100%"></div>
+      <div class="fila" style="margin-top:12px;align-items:center"><img src="img/logo-ms.png" alt="MS Historia" style="width:64px;flex:none">${centro().logo ? `<img src="${h(centro().logo)}" alt="${h(centro().nombre)}" style="max-width:240px;width:100%">` : ''}</div>
     </div>`;
 }
 export function aplicarCurriculo(cfg) {
@@ -190,6 +192,8 @@ document.addEventListener('click', async e => {
 
 // ---------- Acciones (data-act) ----------
 export const ACC_CUENTA = {
+  async editarCentro() { if (await editarCentro()) pintar(); },
+  async empezarMano() { if (!(await editarCentro({ inicio: true }))) return; location.hash = 'clases'; pintar(); await ACCIONES.editarClase({}); },
   async curriculoCarpeta() {
     const cfg = await ST.leerConfig('curriculo');
     if (!cfg) return toast('No hay ningún config/curriculo_*.json en la carpeta.', 4000);

@@ -1,6 +1,7 @@
 // Reuniones de trabajo: tutores con Jefatura de Estudios, Departamento de Geografía e Historia y otras.
 // Cada reunión: fecha, hora, lugar, asistentes, orden del día, acuerdos, observaciones y tareas pendientes.
 import * as M from './model.js';
+import { cabeceraDoc, centro } from './centro.js';
 import * as PL from './plantillas.js';
 import { leerActaReunion } from './actareu.js';
 
@@ -146,9 +147,9 @@ function vActa(id) {
   const pts = lineas(r.orden), acs = lineas(r.acuerdos);
   return X.cabecera('📜 Acta', '', '#reuniones') + `
   <div class="card acta-reu">
-    <div class="acta-cab"><img src="img/logo-ies.png" alt="IES Zorrilla"><div><b>IES ZORRILLA · VALLADOLID</b><br><span class="small">Curso ${X.h(c.nombre || c.id || '')}</span></div></div>
+    ${cabeceraDoc('', { ms: false })}
     <h2 class="acta-tit">ACTA ${r.numero ? 'N.º ' + X.h(r.numero) + ' ' : ''}· ${X.h(organo)}</h2>
-    <p>En Valladolid, el ${fechaLarga}${r.hora ? `, a las ${X.h(r.hora)} horas` : ''}${r.lugar ? `, en ${X.h(r.lugar)}` : ''}, se reúnen las personas que se relacionan a continuación para tratar el siguiente orden del día.</p>
+    <p>${centro().localidad ? 'En ' + X.h(centro().localidad) + ', el' : 'El'} ${fechaLarga}${r.hora ? `, a las ${X.h(r.hora)} horas` : ''}${r.lugar ? `, en ${X.h(r.lugar)}` : ''}, se reúnen las personas que se relacionan a continuación para tratar el siguiente orden del día.</p>
     <p><b>Asistentes:</b> ${X.h(r.asistentes || '—')}</p>
     ${r.ausentes ? `<p><b>Ausentes:</b> ${X.h(r.ausentes)}</p>` : ''}
     <h3>Orden del día</h3>${pts.length ? `<ol>${pts.map(p => `<li>${X.h(p)}</li>`).join('')}</ol>` : '<p>—</p>'}

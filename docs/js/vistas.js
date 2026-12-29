@@ -40,10 +40,11 @@ export function vSinHorario() {
   return cabecera('Empezar') + avisos() + `
     <div class="card">
       <h2>Configura el curso ${h(cursoId)}</h2>
-      <p class="muted">Carga tu horario: crea automáticamente tus materias, grupos y clases.</p>
+      <p class="muted">Si tienes el archivo de horario, impórtalo: crea solas tus materias, grupos y clases. Si no, empieza a mano: centro, horas de clase y después cada clase con su horario.</p>
       <div class="fila" style="flex-wrap:wrap">
         ${ST.esPC && ST.estado.permiso === 'granted' ? `<button class="btn" data-act="horarioCarpeta">📂 Cargar horario de la carpeta (config/)</button>` : ''}
         <button class="btn sec" data-act="horarioArchivo">📄 Importar archivo de horario</button>
+        <button class="btn sec" data-act="empezarMano">✏️ Empezar a mano, sin archivo</button>
         ${!ST.esPC ? `<button class="btn sec" data-act="traerMovil">⬇ Traer datos del PC (OneDrive)</button>` : ''}
       </div>
     </div>`;
@@ -564,7 +565,7 @@ export const ACC_VISTAS = {
       return `<td><label class="hcel ${ocup ? 'ocup' : ''}" title="${h(ocup)}"><input type="checkbox" name="h_${d}_${f.n}" ${mia ? 'checked' : ''} ${ocup ? 'disabled' : ''}>${ocup ? `<small>${h(ocup)}</small>` : ''}</label></td>`;
     };
     const r = await modal(`<h2>${cl ? '✏️ Editar clase' : esTut ? '🎓 Hora lectiva de tutoría' : '+ Nueva clase'}</h2>
-      ${esTut ? '<input type="hidden" name="materia" value="TUT">' : `<label class="campo">Materia</label><select name="materia" required>${mats.map(m => `<option value="${m.id}" ${cl?.materia === m.id ? 'selected' : ''}>${h(m.nombre)}</option>`).join('')}<option value="TUT">Tutoría (hora lectiva con el grupo)</option><option value="nueva">Otra materia (nueva)…</option></select>
+      ${esTut ? '<input type="hidden" name="materia" value="TUT">' : `<label class="campo">Materia</label><select name="materia" required>${mats.map(m => `<option value="${m.id}" ${cl?.materia === m.id ? 'selected' : ''}>${h(m.nombre)}</option>`).join('')}<option value="TUT">Tutoría (hora lectiva con el grupo)</option><option value="nueva" ${mats.length || cl ? '' : 'selected'}>Otra materia (nueva)…</option></select>
       <input type="text" name="materiaNueva" placeholder="Nombre de la materia nueva (p. ej., Geografía 2º Bach)" autocomplete="off">
       <div class="fila"><div style="flex:1"><label class="campo">Etapa</label><select name="etapa"><option>ESO</option><option>Bachillerato</option></select></div><div style="flex:1"><label class="campo">Horas/semana</label><input type="number" name="horas" min="1" max="8" value="3"></div></div>`}
       <label class="campo">Grupo o grupos</label>${gs.map(g => `<label class="check"><input type="checkbox" name="g_${g.id}" ${selG.includes(g.id) ? 'checked' : ''}> ${h(g.nombre)}</label>`).join('')}

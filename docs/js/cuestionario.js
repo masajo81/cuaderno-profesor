@@ -2,6 +2,7 @@
 // 1) descargar el Word que se sube a Microsoft Forms, 2) importar el Excel de respuestas y 3) verlas en la ficha y en el resumen del grupo.
 // Basado en la ficha del alumno/a del Dpto. de Orientación del IES Zorrilla, actualizada.
 import * as M from './model.js';
+import { centro, lineaCentro } from './centro.js';
 import { zip } from './excel.js';
 import * as EX from './evaluacion.js';
 import * as G from './graficos.js';
@@ -118,7 +119,7 @@ function opcionesPapel(q) {
 
 async function descargarWord(etapa, papel = false) {
   const nE = etapa === 'BACH' ? 'Bachillerato' : 'ESO', g = X.grupoTutoria?.();
-  const [lIes, lMs] = await Promise.all([logo('img/logo-ies.png'), logo('img/logo-ms.png')]);
+  const K = centro(), [lIes, lMs] = await Promise.all([K.logo ? logo(K.logo) : null, K.ms ? logo('img/logo-ms.png') : null]);
   let n = 0, cuerpo = '';
   if (papel) {
     cuerpo += parR(run('FICHA DEL ALUMNO/A', { b: true, tam: 40, color: AZUL }), { esp: 0, centro: true })
@@ -152,10 +153,10 @@ async function descargarWord(etapa, papel = false) {
   // encabezado con los dos logos y pie
   const celda = (x, jc, ancho) => `<w:tc><w:tcPr><w:tcW w:w="${ancho}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="${jc}"/></w:pPr>${x}</w:p></w:tc>`;
   const cab = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9638" w:type="dxa"/><w:tblBorders><w:bottom w:val="single" w:sz="12" w:space="0" w:color="${NARANJA}"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3638"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>
-    ${celda(lIes ? imagen('rIdL1', 1, lIes.cx, lIes.cy) : run('IES Zorrilla · Valladolid', { b: true }), 'left', 3000)}
+    ${celda(lIes ? imagen('rIdL1', 1, lIes.cx, lIes.cy) : run(lineaCentro(K), { b: true }), 'left', 3000)}
     ${celda(run('Plan de Acción Tutorial', { tam: 16, color: '555555' }) + '<w:r><w:br/></w:r>' + run(`Ficha del alumno/a · ${nE}`, { b: true, tam: 20, color: AZUL }), 'center', 3638)}
     ${celda(lMs ? imagen('rIdL2', 2, lMs.cx, lMs.cy) : '', 'right', 3000)}</w:tr></w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p></w:hdr>`;
-  const pie = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run('Datos confidenciales · uso exclusivo de la tutoría · IES Zorrilla · Página ', { tam: 16, color: '777777' })}<w:fldSimple w:instr="PAGE">${run('1', { tam: 16, color: '777777' })}</w:fldSimple></w:p></w:ftr>`;
+  const pie = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run(`Datos confidenciales · uso exclusivo de la tutoría${K.nombre ? ' · ' + K.nombre : ''} · Página `,{ tam: 16, color: '777777' })}<w:fldSimple w:instr="PAGE">${run('1', { tam: 16, color: '777777' })}</w:fldSimple></w:p></w:ftr>`;
   const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${cuerpo}<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1700" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const archivos = [

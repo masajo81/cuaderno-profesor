@@ -1,6 +1,7 @@
 // Evaluación de la práctica docente (por clase y trimestre, con los datos del cuaderno ya puestos)
 // y materias pendientes de cursos anteriores (plan de recuperación, pruebas, entregas y estado).
 import * as M from './model.js';
+import { cabeceraDoc } from './centro.js';
 import * as EV from './evaluacion.js';
 import * as CU from './curriculo.js';
 import * as CAL from './calendario.js';
@@ -17,7 +18,7 @@ export function instalar(ctx) {
 const hoy = () => M.iso(new Date());
 const media = xs => xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
 const pct = (a, b) => b ? Math.round(a * 100 / b) : null;
-const cabDoc = (tit, sub) => { const c = X.curso?.() || {}; return `<div class="acta-cab"><img src="img/logo-ies.png" alt="IES Zorrilla"><div><b>IES ZORRILLA · VALLADOLID</b><br><span class="small">Curso ${X.h(c.nombre || c.id || '')}${sub ? ' · ' + sub : ''}</span></div><img src="img/logo-ms.png" alt="" style="margin-left:auto"></div><h2 class="acta-tit">${tit}</h2>`; };
+const cabDoc = (tit, sub) => `${cabeceraDoc(sub)}<h2 class="acta-tit">${tit}</h2>`;
 
 // =====================================================================
 // 1. EVALUACIÓN DE LA PRÁCTICA DOCENTE
