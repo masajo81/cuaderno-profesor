@@ -24,7 +24,7 @@ function resumenClase(cl, ev) {
 const nombreCl = cl => cl.corto || cl.nombre;
 
 function vInformes() {
-  const cls = X.clasesCurso();
+  const cls = X.clasesCurso().filter(c => !c.tutoriaLectiva);
   if (!cls.length) return X.cabecera('📊 Informes') + '<div class="card vacio">Carga primero el horario y las notas.</div>';
   const sel = cls.find(c => c.id === claseInf) || cls[0];
   const evTabs = `<div class="tabs mini no-imprimir">${[1, 2, 3, 0].map(e => `<button class="${evInf === e ? 'on' : ''}" data-act="infEv" data-e="${e}">${EVN[e]}</button>`).join('')}</div>`;

@@ -29,6 +29,20 @@ export function importarHorario(cfg) {
     }), { silencioso: true });
   }
 
+  // Hora lectiva de tutoría (ESO): si el horario trae una hora de tutoría con el grupo, se crea su clase sola
+  const esTutLectiva = (cod, nom) => /^TUT(ORIA)?(-GRUPO|-ALUMNOS|-LECTIVA)?$/i.test(cod || '') || (/tutor[ií]a/i.test(nom || '') && !/padres|familias|reuni|atenci/i.test(nom || ''));
+  let tutClase = null;
+  if (cfg.tutoria) {
+    const hay = Object.values(cfg.horario).some(l => l.some(e => e.otra && esTutLectiva(e.otra, cfg.otras?.[e.otra]?.nombre)));
+    if (hay) {
+      const gid = k(cfg.tutoria);
+      if (!get('grupos', gid)) put('grupos', { id: gid, curso: c, nombre: cfg.tutoria, tutoria: true }, { silencioso: true });
+      put('materias', conservar('materias', k('TUT'), { curso: c, codigo: 'TUT', nombre: 'Tutoría', etapa: /Bach/i.test(cfg.tutoria) ? 'Bachillerato' : 'ESO', horas: 1, color: '#8a6d1f' }), { silencioso: true });
+      tutClase = k('TUT-' + cfg.tutoria.replace(/\s+/g, ''));
+      put('clases', conservar('clases', tutClase, { curso: c, codigo: 'TUT-' + cfg.tutoria.replace(/\s+/g, ''), materia: k('TUT'), grupos: [gid], tutoriaLectiva: true, aula: '',
+        nombre: `Tutoría · ${cfg.tutoria}`, corto: `Tutoría ${cfg.tutoria.replace(/º (ESO|Bach) /, 'º ')}` }), { silencioso: true });
+    }
+  }
   // horario: se reemplaza el del curso por completo
   const nuevos = new Set();
   for (const [dia, lista] of Object.entries(cfg.horario))
@@ -36,7 +50,7 @@ export function importarHorario(cfg) {
       const id = k(`${dia}:${e.franja}`); nuevos.add(id);
       put('horario', {
         id, curso: c, dia, franja: e.franja, aula: e.aula || '',
-        ...(e.clase ? { tipo: 'clase', clase: k(e.clase) } : { tipo: 'otra', otra: e.otra, nombre: cfg.otras?.[e.otra]?.nombre || e.otra })
+        ...(e.clase ? { tipo: 'clase', clase: k(e.clase) } : tutClase && esTutLectiva(e.otra, cfg.otras?.[e.otra]?.nombre) ? { tipo: 'clase', clase: tutClase } : { tipo: 'otra', otra: e.otra, nombre: cfg.otras?.[e.otra]?.nombre || e.otra })
       }, { silencioso: true });
     }
   for (const h of all('horario', h => h.curso === c && !nuevos.has(h.id))) S.col.horario[h.id] = { id: h.id, del: true, mod: Date.now() };

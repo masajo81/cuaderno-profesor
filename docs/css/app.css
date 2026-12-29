@@ -410,3 +410,10 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 .sel-chk input { width: 22px; height: 22px; }
 .barra-varios { position: sticky; top: 0; z-index: 5; border: 2px solid var(--naranja); }
 .barra-varios .b-est, .barra-varios .b-marca { min-width: 40px; height: 36px; }
+/* Elegir horas del horario al crear o editar una clase */
+.hsel td, .hsel th { padding: 2px; text-align: center; }
+.hcel { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 52px; min-height: 34px; border-radius: 6px; background: #f3f5f8; cursor: pointer; }
+.hcel input { width: 18px; height: 18px; margin: 0; }
+.hcel.ocup { background: #e2e5ea; color: #777; cursor: default; }
+.hcel.ocup input { display: none; }
+.hcel small { font-size: .62rem; line-height: 1.1; }

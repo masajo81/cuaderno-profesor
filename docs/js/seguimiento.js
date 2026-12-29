@@ -101,7 +101,7 @@ function avisosTutoria(f = hoy()) {
 }
 
 export function todosAvisos(f = hoy()) {
-  const xs = [...X.clasesCurso().flatMap(cl => { try { return avisosClase(cl, f); } catch (e) { return []; } }), ...avisosTutoria(f)];
+  const xs = [...X.clasesCurso().filter(c => !c.tutoriaLectiva).flatMap(cl => { try { return avisosClase(cl, f); } catch (e) { return []; } }), ...avisosTutoria(f)];
   const orden = { ko: 0, warn: 1, info: 2 };
   return xs.sort((a, b) => orden[a.g] - orden[b.g]);
 }
@@ -112,7 +112,7 @@ export function registrar(f = hoy()) {
   const c = X.cursoId(); if (!c) return;
   let cambios = false;
   const sem = semanaCurso(f);
-  for (const cl of X.clasesCurso()) {
+  for (const cl of X.clasesCurso().filter(c => !c.tutoriaLectiva)) {
     const m = marcha(cl, f); if (!m) continue;
     const id = `sem|${codDe(cl)}|${cl.id}|${c}|${sem}`, prev = M.get('historico', id);
     const r = { id, tipo: 'semana', materia: codDe(cl), clase: cl.nombre, curso: c, sem, ud: m.real, dadas: m.dadas, pasados: m.pasados };
@@ -141,7 +141,7 @@ const GR = { ko: '⛔', warn: '⚠️', info: 'ℹ️' };
 function vSeguimiento() {
   const f = hoy();
   try { registrar(f); } catch (e) { /* el histórico no debe impedir ver el panel */ }
-  const avisos = todosAvisos(f), cls = X.clasesCurso();
+  const avisos = todosAvisos(f), cls = X.clasesCurso().filter(c => !c.tutoriaLectiva);
   const areas = [...new Set(avisos.map(a => a.area))];
   const lista = avisos.length ? areas.map(ar => `<h3>${ar}</h3><ul class="lista avisos-seg">${avisos.filter(a => a.area === ar).map(a => `<li class="seg-${a.g}"><span>${GR[a.g]}</span><span class="nom small">${a.html ? a.t : X.h(a.t)}</span>${a.href ? `<button class="btn mini sec no-imprimir" data-href="${a.href}">Ver</button>` : ''}</li>`).join('')}</ul>`).join('') : '<div class="vacio">✅ Nada que vigilar ahora mismo.</div>';
   const sel = cls.find(c => c.id === claseSeg) || cls[0];

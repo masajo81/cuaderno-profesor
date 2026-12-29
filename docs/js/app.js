@@ -15,7 +15,7 @@ import * as INF from './informes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.15.0 · Faltas de varios a la vez y alumnado que no acude';
+const VERSION = '0.16.0 · Todo en Clases y tutoria con un boton';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -234,7 +234,7 @@ function imprimir(horizontal = !!document.querySelector('#vista .aula, #vista .t
 // Router
 // ======================================================================
 const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, grupo: vGrupo, horario: vHorario, ajustes: vAjustes, lista: vLista, alumno: vAlumno, calificar: vCalificar, importar: vImportar };
-const SECCION = { clase: 'clases', lista: 'hoy', grupo: 'grupos', alumno: 'grupos', calificar: 'clases', importar: 'clases' };
+const SECCION = { grupos: 'clases', clase: 'clases', lista: 'hoy', grupo: 'clases', alumno: 'clases', calificar: 'clases', importar: 'clases' };
 function pintar() {
   if (!C.unlocked()) return;
   const [v, ...args] = (location.hash.slice(1) || 'hoy').split('/');
@@ -419,15 +419,21 @@ function tarjetaOtra(e, fr, f) {
 function vClases() {
   if (!curso()) return vSinHorario();
   const cs = clasesCurso();
-  return cabecera('Mis clases') + `<div class="rejilla">${cs.map(cl => {
+  // grupos sin ninguna clase mía (p. ej., una tutoría en la que no doy materia): también se ven aquí
+  const sueltos = gruposCurso().filter(g => !cs.some(c => c.grupos.includes(g.id)));
+  return cabecera('Mis clases', `<button class="btn mini" data-act="editarClase">+ Nueva clase</button>`) + `<div class="rejilla">${cs.map(cl => {
     const m = M.get('materias', cl.materia), ses = sesionesDe(cl.id), nAl = cl.grupos.reduce((n, g) => n + alumnosDe(g).length, 0);
+    const tut = cl.grupos.some(g => M.get('grupos', g)?.tutoria);
     return `<div class="card clase-card" style="--c:${colorClase(cl)}" data-href="clase/${encodeURIComponent(cl.id)}">
-      <h3>${h(cl.nombre)}</h3>
-      <div class="muted small">${h(m?.etapa)} · ${h(m?.horas)} h/semana · Decreto ${h(m?.decreto)}</div>
+      <h3>${h(cl.nombre)} ${tut ? '<span class="chip tutor">Tutoría</span>' : ''}</h3>
+      <div class="muted small">${[m?.etapa, m?.horas ? m.horas + ' h/semana' : '', m?.decreto ? 'Decreto ' + m.decreto : ''].filter(Boolean).map(h).join(' · ')}</div>
       <div class="fila small" style="margin-top:10px"><span>👥 ${nAl} alumnos</span><span>📝 ${ses.length} sesiones</span></div>
       <div class="muted small" style="margin-top:6px">${ses[0] ? 'Última: ' + fechaCorta(ses[0].fecha) : 'Sin sesiones aún'}</div>
     </div>`;
-  }).join('')}</div>`;
+  }).join('')}${sueltos.map(g => `<div class="card clase-card" data-href="grupo/${encodeURIComponent(g.id)}">
+      <h3>${h(g.nombre)} ${g.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''}</h3>
+      <div class="muted small">Grupo sin clase tuya</div><div class="small" style="margin-top:10px">👥 ${alumnosDe(g.id).length} alumnos</div></div>`).join('')}</div>
+    <p class="muted small">Cada clase es una materia con su grupo (o varios, como Arte D+E). El alumnado se edita en la clase › 👥 Alumnado. «+ Nueva clase» crea también el grupo y sus horas en el horario.</p>`;
 }
 
 function vClase(id) {
@@ -476,7 +482,9 @@ function vClase(id) {
   } else if (TABS_EXTRA_CLASE?.[tabClase]) {
     cuerpo = RENDER_EXTRA_CLASE[tabClase](cl);
   }
-  return cabecera(h(cl.nombre), '', '#clases') + tabs + selGrupo + cuerpo;
+  const gsCl = cl.grupos.map(g => M.get('grupos', g)).filter(Boolean), esTut = gsCl.some(g => g.tutoria);
+  const botonesCl = `<button class="btn mini ${esTut ? '' : 'sec'}" data-act="claseTutoria" data-id="${cl.id}" title="Marca o quita este grupo como tu tutoría">${esTut ? '★ Mi tutoría' : '☆ Marcar tutoría'}</button><button class="btn mini sec" data-act="editarClase" data-id="${cl.id}">✏️ Editar clase</button>`;
+  return cabecera(`${h(cl.nombre)}${esTut ? ' <span class="chip tutor">Tutoría</span>' : ''}`, botonesCl, '#clases') + tabs + selGrupo + cuerpo;
 }
 // Clases con varios grupos (Arte 2.º D + 2.º E): ver uno o todos
 const grupoSel = {};
@@ -828,7 +836,7 @@ function guardarSesionLista(ds, fn) {
 // Vista: FICHA DEL ALUMNO
 // ======================================================================
 function vAlumno(id) {
-  const a = M.get('alumnos', id); if (!a) return cabecera('Alumno no encontrado', '', '#grupos');
+  const a = M.get('alumnos', id); if (!a) return cabecera('Alumno no encontrado', '', '#clases');
   const g = M.get('grupos', a.grupo);
   const cls = clasesDeAlumno(a);
   const eventos = [];
@@ -869,10 +877,10 @@ function vGrupos() {
 }
 
 function vGrupo(id) {
-  const g = M.get('grupos', id); if (!g) return cabecera('Grupo no encontrado', '', '#grupos');
+  const g = M.get('grupos', id); if (!g) return cabecera('Grupo no encontrado', '', '#clases');
   const al = alumnosDe(g.id);
   const extra = `<button class="btn mini sec" data-act="tutoria" data-id="${g.id}">${g.tutoria ? '★ Soy tutor' : '☆ Marcar tutoría'}</button>`;
-  return cabecera(`${h(g.nombre)} ${g.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''}`, extra, '#grupos') + `
+  return cabecera(`${h(g.nombre)} ${g.tutoria ? '<span class="chip tutor">Tutoría</span>' : ''}`, extra, '#clases') + `
     <div class="card">
       <div class="fila" style="flex-wrap:wrap"><h2>Alumnado (${al.length})</h2>
         <button class="btn mini no" data-act="alumno" data-grupo="${g.id}">+ Añadir</button>
@@ -1209,6 +1217,83 @@ const ACCIONES = {
     M.tocar(); router();
   },
   tutoria({ id }) { const g = M.get('grupos', id); M.put('grupos', { ...g, tutoria: !g.tutoria }); router(); },
+  // Tutoría desde la clase. En la ESO se ofrece crear la hora lectiva de tutoría con el grupo.
+  async claseTutoria({ id }) {
+    const cl = M.get('clases', id); let gs = cl.grupos.map(g => M.get('grupos', g)).filter(Boolean);
+    if (gs.length > 1) {
+      const r = await modal(`<h2>🎓 ¿De qué grupo eres tutor?</h2>${gs.map(g => `<label class="check"><input type="radio" name="g" value="${g.id}" ${g.tutoria ? 'checked' : ''} required> ${h(g.nombre)}</label>`).join('')}
+        <label class="check"><input type="radio" name="g" value=""> De ninguno</label>${botonesModal('Guardar')}`);
+      if (!r) return; for (const g of gs) M.put('grupos', { ...g, tutoria: g.id === r.g }, { silencioso: true }); M.tocar(); gs = gs.filter(g => g.id === r.g);
+    } else { const g = gs[0]; if (!g) return; M.put('grupos', { ...g, tutoria: !g.tutoria }); gs = g.tutoria ? [] : [g]; }
+    router();
+    const g = gs[0]; if (!g) return toast('Ya no figura como tu tutoría.');
+    toast(`🎓 ${g.nombre}: tu tutoría. Tienes su apartado en 🎓 Tutoría.`, 4000);
+  },
+  // Crear o editar una clase: materia, grupo(s), horas del horario y aula. Sirve para el curso que viene.
+  async editarClase({ id, tutoria }) {
+    const cl = id ? M.get('clases', id) : null, c = cursoId;
+    if (!curso()) return toast('Crea primero el curso en Ajustes o importa el horario.');
+    const mats = M.all('materias', m => m.curso === c && m.codigo !== 'TUT');
+    const gs = gruposCurso(), hor = M.all('horario', x => x.curso === c);
+    const dias = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'];
+    const franjas = (curso().franjas || []).filter(f => f.n !== 'recreo');
+    const esTut = cl ? !!cl.tutoriaLectiva : !!tutoria;
+    const selG = cl ? cl.grupos : tutoria ? [tutoria] : [];
+    const celda = (d, f) => {
+      const e = hor.find(x => x.dia === d && x.franja === f.n), mia = cl && e?.clase === cl.id;
+      const ocup = e && !mia ? (e.tipo === 'otra' ? e.nombre : M.get('clases', e.clase)?.corto || 'ocupada') : '';
+      return `<td><label class="hcel ${ocup ? 'ocup' : ''}" title="${h(ocup)}"><input type="checkbox" name="h_${d}_${f.n}" ${mia ? 'checked' : ''} ${ocup ? 'disabled' : ''}>${ocup ? `<small>${h(ocup)}</small>` : ''}</label></td>`;
+    };
+    const r = await modal(`<h2>${cl ? '✏️ Editar clase' : esTut ? '🎓 Hora lectiva de tutoría' : '+ Nueva clase'}</h2>
+      ${esTut ? '<input type="hidden" name="materia" value="TUT">' : `<label class="campo">Materia</label><select name="materia" required>${mats.map(m => `<option value="${m.id}" ${cl?.materia === m.id ? 'selected' : ''}>${h(m.nombre)}</option>`).join('')}<option value="TUT">Tutoría (hora lectiva con el grupo)</option><option value="nueva">Otra materia (nueva)…</option></select>
+      <input type="text" name="materiaNueva" placeholder="Nombre de la materia nueva (p. ej., Geografía 2º Bach)" autocomplete="off">
+      <div class="fila"><div style="flex:1"><label class="campo">Etapa</label><select name="etapa"><option>ESO</option><option>Bachillerato</option></select></div><div style="flex:1"><label class="campo">Horas/semana</label><input type="number" name="horas" min="1" max="8" value="3"></div></div>`}
+      <label class="campo">Grupo o grupos</label>${gs.map(g => `<label class="check"><input type="checkbox" name="g_${g.id}" ${selG.includes(g.id) ? 'checked' : ''}> ${h(g.nombre)}</label>`).join('')}
+      <input type="text" name="grupoNuevo" placeholder="Grupo nuevo (p. ej., 3º ESO B); varios separados por comas" autocomplete="off">
+      <label class="campo">Horas en el horario <span class="muted small">(las grises ya están ocupadas)</span></label>
+      <div style="overflow-x:auto"><table class="tabla hsel"><thead><tr><th></th>${dias.map(d => `<th>${M.DIAS_TXT[d].slice(0, 3)}</th>`).join('')}</tr></thead>
+        <tbody>${franjas.map(f => `<tr><td class="small">${h(f.inicio)}</td>${dias.map(d => celda(d, f)).join('')}</tr>`).join('')}</tbody></table></div>
+      <label class="campo">Aula</label><input type="text" name="aula" value="${h(cl?.aula || '')}" autocomplete="off">
+      ${botonesModal('Guardar', cl ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar clase</button>' : '')}`);
+    if (!r) return;
+    if (r._accion === 'borrar') {
+      const n = M.all('sesiones', s => s.clase === cl.id).length + M.all('pruebas', p => p.clase === cl.id).length;
+      if (!confirm(`¿Borrar la clase «${cl.nombre}»?${n ? `\n\nTiene ${n} sesiones o pruebas, que dejarán de verse.` : ''}\nEl alumnado y el grupo no se borran.`)) return;
+      for (const x of hor.filter(x => x.clase === cl.id)) M.borrar('horario', x.id);
+      M.borrar('clases', cl.id); location.hash = 'clases'; return;
+    }
+    // materia
+    let mid = r.materia;
+    if (mid === 'TUT') { mid = `${c}:TUT`; if (!M.get('materias', mid)) M.put('materias', { id: mid, curso: c, codigo: 'TUT', nombre: 'Tutoría', etapa: 'ESO', horas: 1, color: '#8a6d1f' }, { silencioso: true }); }
+    else if (mid === 'nueva') {
+      const nom = (r.materiaNueva || '').trim(); if (!nom) return toast('Escribe el nombre de la materia nueva.');
+      const cod = nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '').slice(0, 10) || 'MAT';
+      mid = `${c}:${cod}`;
+      const PAL = ['#1f6fa8', '#a83261', '#2a8a8a', '#6a4fb3', '#b4532a', '#2f7d5b'];
+      if (!M.get('materias', mid)) M.put('materias', { id: mid, curso: c, codigo: cod, nombre: nom, etapa: r.etapa, horas: Number(r.horas) || null, color: PAL[mats.length % PAL.length] }, { silencioso: true });
+    }
+    // grupos (los nuevos se crean)
+    const ids = gs.filter(g => r['g_' + g.id]).map(g => g.id);
+    for (const nom of (r.grupoNuevo || '').split(',').map(s => s.trim()).filter(Boolean)) {
+      const gid = `${c}:${nom}`; if (!M.get('grupos', gid)) M.put('grupos', { id: gid, curso: c, nombre: nom, tutoria: false }, { silencioso: true });
+      if (!ids.includes(gid)) ids.push(gid);
+    }
+    if (!ids.length) return toast('Elige o escribe al menos un grupo.');
+    const m = M.get('materias', mid), gn = ids.map(g => M.get('grupos', g)?.nombre || '');
+    const abrev = { GEH: 'GeH', HART: 'Arte', HMC: 'HMC', TUT: 'Tutoría' }[m.codigo] || (m.nombre.split(/[\s(]/)[0] || m.codigo).slice(0, 12);
+    const cid = cl?.id || `${c}:${m.codigo}-${gn.map(n => n.replace(/\s+/g, '')).join('+')}`;
+    if (!cl && M.get('clases', cid)) return toast('Esa clase ya existe.');
+    M.put('clases', { ...(cl || {}), id: cid, curso: c, codigo: cl?.codigo || cid.split(':')[1], materia: mid, grupos: ids, aula: r.aula.trim(),
+      nombre: `${m.nombre} · ${gn.join(' + ')}`, corto: `${abrev} ${gn.map(n => n.replace(/º (ESO|Bach) /, 'º ')).join('+')}`, ...(m.codigo === 'TUT' ? { tutoriaLectiva: true } : {}) }, { silencioso: true });
+    // horario: se guardan las casillas marcadas y se quitan las desmarcadas
+    for (const d of dias) for (const f of franjas) {
+      const hid = `${c}:${d}:${f.n}`, e = M.get('horario', hid), on = !!r[`h_${d}_${f.n}`];
+      if (on && (!e || e.clase !== cid)) M.put('horario', { id: hid, curso: c, dia: d, franja: f.n, aula: r.aula.trim(), tipo: 'clase', clase: cid }, { silencioso: true });
+      else if (!on && e?.clase === cid) M.borrar('horario', hid);
+    }
+    M.tocar(); toast(cl ? 'Clase guardada.' : 'Clase creada. Añade el alumnado en 👥 Alumnado.', 4000);
+    location.hash = 'clase/' + encodeURIComponent(cid); router();
+  },
 
   async nuevaRubrica({ base }) {
     const b = base ? EV.rubricaPorId(base) : null;
