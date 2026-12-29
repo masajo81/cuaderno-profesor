@@ -20,7 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 
-const VERSION = '0.24.3 · Movil: aviso de navegador integrado';
+const VERSION = '0.24.4 · Tarjetas de clases iguales';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
