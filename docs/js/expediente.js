@@ -143,6 +143,8 @@ const tablaPonderacion = (clId, evs) => !conPesos ? `<p class="small">Instrument
   ${Object.keys(EV.TIPOS).filter(t => evs.some(e => Number(EV.ponderacion(clId, e)[t]))).map(t => `<tr><td class="izq">${X.h(EV.TIPOS[t])}</td>${evs.map(e => `<td>${Number(EV.ponderacion(clId, e)[t]) || 0} %</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
 // ---------------- Informe de calificación de un alumno ----------------
+// Decisión del profesor de suspender aunque la nota llegue al aprobado de la escala
+const decTxt = i => i.suspende ? `<br><span class="small">Calculada: <b>${X.fmt(i.calculada)}</b>. Suspenso por decisión del profesor/a${i.motivo ? ': ' + X.h(i.motivo) : ''}.</span>` : '';
 function vReclama(clId, alId) {
   const cl = M.get('clases', clId), a = M.get('alumnos', alId);
   if (!cl || !a) return X.cabecera('Informe no disponible', '', '#clases');
@@ -155,10 +157,10 @@ function vReclama(clId, alId) {
       </tbody></table></div>
       <table class="tabla"><thead><tr><th class="izq">Instrumento</th><th>Media</th>${conPesos ? "<th>Peso</th>" : ""}</tr></thead><tbody>
       ${Object.entries(ne.medias).map(([t, v]) => `<tr><td class="izq">${X.h(EV.TIPOS[t] || t)}</td><td>${X.fmt(v)}</td>${conPesos ? `<td>${Number(pesos[t]) || 0} %</td>` : ""}</tr>`).join('')}
-      <tr><td class="izq"><b>Nota de la ${e}.ª evaluación</b></td><td colspan="${conPesos ? 2 : 1}"><b class="${X.clsNota(ne.nota)}">${X.fmt(ne.nota)}</b> ${EV.CALIF(ne.nota)}</td></tr></tbody></table>
+      <tr><td class="izq"><b>Nota de la ${e}.ª evaluación</b></td><td colspan="${conPesos ? 2 : 1}"><b class="${X.clsNota(ne.nota)}">${X.fmt(ne.nota)}</b> ${EV.CALIF(ne.nota)}${decTxt(ne)}</td></tr></tbody></table>
       <p class="muted small">Si falta algún instrumento en la evaluación, su peso se reparte entre los demás. Las pruebas en varias partes se suman antes de hacer la media.</p>`;
   };
-  const des = COMP.desglose(cl, a.id), fin = EV.notaFinal(cl.id, a.id), st = X.statsAlumno(a.id, cl.id), meds = medidasDe(a.id, cl.id);
+  const des = COMP.desglose(cl, a.id), fi = EV.notaFinalInfo(cl.id, a.id), fin = fi.nota, st = X.statsAlumno(a.id, cl.id), meds = medidasDe(a.id, cl.id);
   const tab = 'Informe de calificación de ' + X.nombreAl(a);
   const casPesos = `<label class="check no-imprimir" style="margin:0"><input type="checkbox" data-act="expPesos" ${conPesos ? 'checked' : ''}> Con porcentajes</label> `;
   return X.cabecera('📄 Informe de calificación', casPesos + `<button class="btn mini sec" data-href="alumno/${encodeURIComponent(a.id)}">👤 Ficha</button>`, '#alumno/' + encodeURIComponent(a.id)) + `
@@ -169,7 +171,7 @@ function vReclama(clId, alId) {
     <h3>1. Criterios de calificación aplicados</h3>
     ${conPesos ? `<p class="small">Ponderación de los instrumentos de evaluación, según la programación didáctica:</p>` : `<p class="small no-imprimir"><span class="chip alerta">Sin porcentajes</span> Para una reclamación conviene incluirlos: muestran que se aplicó la programación.</p>`}${evs.length ? tablaPonderacion(cl.id, evs) : '<p>Aún no hay pruebas.</p>'}
     <h3>2. Pruebas y notas por evaluación</h3>${evs.map(bloqueEv).join('') || '<p>—</p>'}
-    <h3>3. Calificación final</h3><p><b class="${X.clsNota(fin)}">${X.fmt(fin)}</b> ${EV.CALIF(fin)} <span class="muted small">(media de las evaluaciones calificadas: ${evs.length})</span></p>
+    <h3>3. Calificación final</h3><p><b class="${X.clsNota(fin)}">${X.fmt(fin)}</b> ${EV.CALIF(fin)} <span class="muted small">(media de las evaluaciones calificadas: ${evs.length})</span>${decTxt(fi)}</p>
     ${des ? `<h3>4. Desglose por criterios de evaluación</h3>
       <div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Criterio</th><th class="izq">Descripción</th><th>CE</th><th>Peso</th><th>Nota</th></tr></thead><tbody>
       ${des.crit.map(c => `<tr><td><b>${X.h(c.id)}</b></td><td class="izq small">${X.h(String(c.texto || '').slice(0, 160))}${String(c.texto || '').length > 160 ? '…' : ''}</td><td>${X.h(c.ce)}</td><td>${c.peso}</td><td class="${X.clsNota(c.nota)}">${c.nota == null ? '<span class="muted">sin evaluar</span>' : X.fmt(c.nota)}</td></tr>`).join('')}
@@ -193,7 +195,7 @@ function vDossier(clId) {
   const av = CU.avanceDe(cl.id), dadas = CU.sesionesPorUnidad(cl.id), hechas = new Set((av.hechas || []).map(Number));
   const notas = al.map(a => ({ a, ev: evs.map(e => EV.notaEval(cl.id, e, a.id).nota), fin: EV.notaFinal(cl.id, a.id), cri: COMP.desglose(cl, a.id)?.nota ?? null, st: X.statsAlumno(a.id, cl.id) }));
   const medGrupo = k => { const xs = notas.map(k).filter(n => n != null); return xs.length ? xs.reduce((s, n) => s + n, 0) / xs.length : null; };
-  const aprob = k => { const xs = notas.map(k).filter(n => n != null); return xs.length ? `${xs.filter(n => n >= 5).length} de ${xs.length} (${pct(xs.filter(n => n >= 5).length, xs.length)})` : '—'; };
+  const aprob = k => { const xs = notas.map(k).filter(n => n != null); return xs.length ? `${xs.filter(n => EV.aprueba(n)).length} de ${xs.length} (${pct(xs.filter(n => EV.aprueba(n)).length, xs.length)})` : '—'; };
   const div = al.map((a, i) => ({ a, i, d: diversidad(a.id), ms: medidasDe(a.id, cl.id) })).filter(x => x.ms.length || x.d.grupo || Object.keys(x.d.nec || {}).length);
   const sesiones = M.all('sesiones', s => s.clase === cl.id && !s.sim).length;
   const dist = evs.map(e => { const xs = notas.map(n => n.ev[evs.indexOf(e)]).filter(n => n != null); return { e, cats: ['IN', 'SU', 'BI', 'NT', 'SB'].map(k => ({ label: k, v: xs.filter(n => EV.CALIF(n) === k).length })) }; });
@@ -210,7 +212,7 @@ function vDossier(clId) {
       ${cur.criterios.map(c => `<tr><td><b>${X.h(c.id)}</b></td><td>${X.h(c.ce)}</td><td>${c.peso ?? '—'}</td><td class="izq small">${X.h((c.descriptores || []).join(', '))}</td><td class="izq small">${X.h(c.texto || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="small">—</p>'}
     ${H(3, indice[3])}${evs.length ? tablaPonderacion(cl.id, evs) : '<p class="small">Aún no hay pruebas.</p>'}
     ${H(4, indice[4])}${ps.length ? `<table class="tabla"><thead><tr><th>Ev.</th><th>Fecha</th><th class="izq">Prueba</th><th class="izq">Instrumento</th><th class="izq">Evalúa</th><th>Media</th><th>Aprobados</th></tr></thead><tbody>
-      ${ps.map(p => { const vs = al.map(a => EV.valor(EV.calif(p.id, a.id))).filter(v => v != null); return `<tr><td>${p.ev}.ª</td><td class="small">${p.fecha ? X.fechaCorta(p.fecha) : '—'}</td><td class="izq">${X.h(p.nombre)}</td><td class="izq small">${X.h(EV.TIPOS[p.tipo] || p.tipo)}</td><td class="izq small">${X.h(COMP.textoEvalua(p) || '—')}</td><td>${vs.length ? X.fmt(vs.reduce((s, v) => s + v, 0) / vs.length) : '—'}</td><td class="small">${vs.length ? pct(vs.filter(v => v >= 5).length, vs.length) : '—'}</td></tr>`; }).join('')}</tbody></table>` : '<p class="small">—</p>'}
+      ${ps.map(p => { const vs = al.map(a => EV.valor(EV.calif(p.id, a.id))).filter(v => v != null); return `<tr><td>${p.ev}.ª</td><td class="small">${p.fecha ? X.fechaCorta(p.fecha) : '—'}</td><td class="izq">${X.h(p.nombre)}</td><td class="izq small">${X.h(EV.TIPOS[p.tipo] || p.tipo)}</td><td class="izq small">${X.h(COMP.textoEvalua(p) || '—')}</td><td>${vs.length ? X.fmt(vs.reduce((s, v) => s + v, 0) / vs.length) : '—'}</td><td class="small">${vs.length ? pct(vs.filter(v => EV.aprueba(v)).length, vs.length) : '—'}</td></tr>`; }).join('')}</tbody></table>` : '<p class="small">—</p>'}
     ${H(5, indice[5])}${evs.length ? `<div class="rejilla graf2 no-romper">${dist.map(d => `<div><b class="small">${d.e}.ª evaluación</b>${G.barras({ cats: d.cats, titulo: `Calificaciones ${d.e}.ª evaluación` })}</div>`).join('')}</div>
       <div style="overflow-x:auto"><table class="tabla"><thead><tr><th class="izq">Alumno/a</th>${evs.map(e => `<th>${e}.ª</th>`).join('')}<th>Final</th><th>Por criterios</th></tr></thead><tbody>
       ${notas.map((n, i) => `<tr><td class="izq">${nom(n.a, i)}${tieneACS(n.a.id, cl.id) ? ' <span class="chip">ACS</span>' : ''}</td>${n.ev.map(v => `<td class="${X.clsNota(v)}">${X.fmt(v)}</td>`).join('')}<td class="${X.clsNota(n.fin)}"><b>${X.fmt(n.fin)}</b></td><td>${X.fmt(n.cri)}</td></tr>`).join('')}

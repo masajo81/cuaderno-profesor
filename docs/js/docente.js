@@ -50,8 +50,8 @@ export function datosPD(cl, ev) {
   const div = M.all('diversidad', d => al.some(a => a.id === d.id)).flatMap(d => (d.medidas || []).filter(m => !m.clase || m.clase === cl.id));
   const d = {
     al: al.length, udsTrim: udsTrim.length, udsDadas: udsDadas.length, pendientesUd: udsTrim.filter(u => !hechas.has(Number(u.n))).map(u => u.n),
-    desfase: marcha?.dif ?? null, sesiones: ses.length, media: media(ns), aprob: pct(ns.filter(n => n >= 5).length, ns.length), nNotas: ns.length,
-    mediaPrev: media(nsPrev), aprobPrev: pct(nsPrev.filter(n => n >= 5).length, nsPrev.length), asistencia: huecos ? 100 - pct(faltas, huecos) : null,
+    desfase: marcha?.dif ?? null, sesiones: ses.length, media: media(ns), aprob: pct(ns.filter(n => EV.aprueba(n)).length, ns.length), nNotas: ns.length,
+    mediaPrev: media(nsPrev), aprobPrev: pct(nsPrev.filter(n => EV.aprueba(n)).length, nsPrev.length), asistencia: huecos ? 100 - pct(faltas, huecos) : null,
     pruebas: pruebas.length, porTipo, medidas: div.length, medidasEficaces: div.filter(m => m.valoracion === 'eficaz').length, medidasSinValorar: div.filter(m => !m.valoracion).length,
     dist: ['IN', 'SU', 'BI', 'NT', 'SB'].map(k => ({ label: k, v: ns.filter(n => EV.CALIF(n) === k).length }))
   };

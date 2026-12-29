@@ -108,7 +108,7 @@ export async function leerActa(file) {
   return { ev, grupo, materias: [...materias].sort((a, b) => ((orden.indexOf(a) + 1 || 99) - (orden.indexOf(b) + 1 || 99)) || a.localeCompare(b)), competencias, alumnos: [...alumnos.values()].sort((a, b) => a.orden - b.orden) };
 }
 
-// Resumen de un alumno: suspensas (nota < 5), media (sin Religión)
+// Resumen de un alumno: suspensas (nota < 5, notas oficiales enteras), media (sin Religión)
 export function resumenNotas(notas = {}) {
   const v = Object.entries(notas).filter(([, n]) => typeof n === 'number');
   const susp = v.filter(([, n]) => n < 5).map(([m]) => m);

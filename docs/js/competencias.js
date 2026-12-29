@@ -125,9 +125,9 @@ function vCompetencias(cl) {
     ${D.map(x => `<tr>${nomb(x.a)}${x.d.clave.map(c => celda(c.nota, x.fin)).join('')}${colMedia(x.d.mClave)}${colFin(x)}${celdaDif(resta(x.d.mClave, x.fin))}</tr>`).join('')}</tbody>
     <tfoot><tr class="pie"><td class="izq"><b>Media</b></td>${cl0.map((c, i) => celda(prom(x => x.d.clave[i].nota), prom(x => x.fin))).join('')}${colMedia(prom(x => x.d.mClave))}${pieFin}${celdaDif(prom(x => resta(x.d.mClave, x.fin)))}</tr></tfoot></table>`;
   const barras = cl0.map((c, i) => { const n = prom(x => x.d.clave[i].nota); const p = n == null ? 0 : n * 10;
-    return `<div class="barra-mat"><span class="et" title="${X.h(CLAVE[c.k])}">${c.k}</span><span class="bar"><span style="width:${p}%;background:${n == null ? '#ccc' : n < 5 ? 'var(--ko)' : n < 7 ? 'var(--warn)' : 'var(--ok)'}"></span></span><span class="small">${X.h(CLAVE[c.k])} · <b>${X.fmt(n)}</b></span></div>`; }).join('');
+    return `<div class="barra-mat"><span class="et" title="${X.h(CLAVE[c.k])}">${c.k}</span><span class="bar"><span style="width:${p}%;background:${n == null ? '#ccc' : !EV.aprueba(n) ? 'var(--ko)' : n < 7 ? 'var(--warn)' : 'var(--ok)'}"></span></span><span class="small">${X.h(CLAVE[c.k])} · <b>${X.fmt(n)}</b></span></div>`; }).join('');
   // Resumen de variaciones: alumnos cuya nota por criterios se aparta de la final
-  const sube = D.filter(x => x.dif != null && x.dif >= UMBRAL), baja = D.filter(x => x.dif != null && x.dif <= -UMBRAL), cruza = D.filter(x => x.d.nota != null && x.fin != null && (x.d.nota >= 5) !== (x.fin >= 5));
+  const sube = D.filter(x => x.dif != null && x.dif >= UMBRAL), baja = D.filter(x => x.dif != null && x.dif <= -UMBRAL), cruza = D.filter(x => x.d.nota != null && x.fin != null && (EV.aprueba(x.d.nota)) !== (EV.aprueba(x.fin)));
   const lista = xs => xs.map(x => `${X.h(X.nombreAl(x.a))} (${signo(Math.round(x.dif * 100) / 100)})`).join(', ');
   const resumen = `<div class="card"><h2>↕️ Variaciones respecto a la nota final</h2>
     <p class="small">Nota por criterios frente a la nota ${ev ? `de la ${ev}.ª evaluación` : 'final del curso'} (por instrumentos). Media del grupo: <b>${signo(prom(x => x.dif) == null ? null : Math.round(prom(x => x.dif) * 100) / 100) || '—'}</b>. Se resaltan diferencias de ${UMBRAL} punto o más (<span class="var sube">▲</span> por encima, <span class="var baja">▼</span> por debajo).</p>
@@ -165,7 +165,7 @@ function fichaAlumno(a) {
   // competencias clave del alumno en todas sus materias
   const tot = {}; for (const cl of cls) { const d = desglose(cl, a.id); for (const c of d?.clave || []) if (c.nota != null) (tot[c.k] ||= []).push(c.nota); }
   const clave = Object.keys(CLAVE).filter(k => tot[k]).map(k => { const n = tot[k].reduce((s, x) => s + x, 0) / tot[k].length;
-    return `<div class="barra-mat"><span class="et">${k}</span><span class="bar"><span style="width:${n * 10}%;background:${n < 5 ? 'var(--ko)' : n < 7 ? 'var(--warn)' : 'var(--ok)'}"></span></span><span class="small">${CLAVE[k]} · <b>${X.fmt(n)}</b> ${nivel(n)}</span></div>`; }).join('');
+    return `<div class="barra-mat"><span class="et">${k}</span><span class="bar"><span style="width:${n * 10}%;background:${!EV.aprueba(n) ? 'var(--ko)' : n < 7 ? 'var(--warn)' : 'var(--ok)'}"></span></span><span class="small">${CLAVE[k]} · <b>${X.fmt(n)}</b> ${nivel(n)}</span></div>`; }).join('');
   return `<div class="card" style="overflow-x:auto"><h2>🧩 Criterios y competencias</h2>${bloques}
     ${clave ? `<h3 class="sti-dia">Competencias clave (mis materias)</h3>${clave}` : ''}
     <p class="muted small">Calculado con el mapa criterial y competencial de cada programación. «Dif.» = nota por criterio − nota final.</p></div>`;

@@ -2,7 +2,7 @@
 export const AYUDA = {
   hoy: ['Tus clases de hoy según el horario, con avisos (exámenes, tareas, reuniones, pendientes).', '🙋 Lista: pasa lista de esa hora. ◀ ▶ cambia de día.', 'Arriba (en el móvil) o en el menú: 🔎 busca un alumno por su nombre.'],
   clases: ['Cada tarjeta es una materia con su grupo. Pulsa para entrar.', '+ Nueva clase: crea grupo, materia y horas del horario.', 'Abajo: 📌 Materias pendientes del alumnado.'],
-  clase: ['Pestañas: Diario (lo dado cada día), Alumnado, Asistencia, Notas, Criterios.', '☆ Marcar tutoría: indica que es tu grupo de tutoría.', '📁 Dossier: todo lo de la clase en un documento para el departamento o la inspección.'],
+  clase: ['Pestañas: Diario (lo dado cada día), Alumnado, Asistencia, Notas, Criterios.', 'En Notas, ⚖️ junto a un SU entre 4,6 y 5: puedes decidir suspender (con motivo).', '☆ Marcar tutoría: indica que es tu grupo de tutoría.', '📁 Dossier: todo lo de la clase en un documento para el departamento o la inspección.'],
   alumno: ['Ficha del alumno: notas, criterios, evolución y 🧭 diversidad en pestañas.', '📄 Informe (en Notas): cómo sale su nota, para reclamaciones o familias.', '📅 Faltas de varios días: pone faltas o justificantes según tu horario.'],
   lista: ['Toca a cada alumno para cambiar su estado: presente, falta, retraso o justificada.', '☑️ Varios a la vez: marca a varios y aplica lo mismo.', 'El alumnado que no acude aparece al final con falta automática.'],
   calificar: ['Escribe la nota de cada alumno. NP = no presentado.', 'En rúbricas, elige el nivel de cada criterio y la nota sale sola.'],

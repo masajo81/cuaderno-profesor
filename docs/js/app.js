@@ -20,7 +20,7 @@ import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
 import * as PRIV from './privacidad.js';
 
-const VERSION = '0.23.1 · Arreglos de la revision';
+const VERSION = '0.24.0 · Escala de calificacion y decision de suspender';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -250,6 +250,7 @@ const VISTAS = { hoy: vHoy, clases: vClases, clase: vClase, grupos: vGrupos, gru
 const SECCION = { grupos: 'clases', clase: 'clases', lista: 'hoy', grupo: 'clases', alumno: 'clases', calificar: 'clases', importar: 'clases' };
 function pintar() {
   if (!C.unlocked()) return;
+  EV.fijarEscala(curso()?.escala);
   const [v, ...args] = (location.hash.slice(1) || 'hoy').split('/');
   const fn = VISTAS[v] || vHoy;
   const sec = SECCION[v] || v;
@@ -566,7 +567,7 @@ const alumnosVista = cl => { const g = grupoSel[cl.id]; return g ? alumnosClase(
 function estadNotas(notas) {
   const v = notas.filter(n => n != null);
   if (!v.length) return null;
-  const media = v.reduce((a, b) => a + b, 0) / v.length, ap = v.filter(n => n >= 5).length;
+  const media = v.reduce((a, b) => a + b, 0) / v.length, ap = v.filter(n => EV.aprueba(n)).length;
   const dist = { IN: 0, SU: 0, BI: 0, NT: 0, SB: 0 }; v.forEach(n => dist[EV.CALIF(n)]++);
   return { n: v.length, media, ap, pct: Math.round(100 * ap / v.length), dist, max: Math.max(...v), min: Math.min(...v) };
 }
@@ -588,7 +589,14 @@ const RENDER_EXTRA_CLASE = { notas: vNotas, prog: vProgramacion };
 // ---------- Fase 4: notas ----------
 let evSel = 1;
 const fmt = n => n == null ? '' : String(EV.r2(n)).replace('.', ',');
-const clsNota = n => n == null ? '' : n < 5 ? 'n-f' : n >= 8.6 ? 'n-sb' : '';
+const clsNota = n => n == null ? '' : !EV.aprueba(n) ? 'n-f' : n >= EV.escala().SB ? 'n-sb' : '';
+// Calificación con la decisión del profesor: entre el aprobado de la escala (4,6) y 5 puede suspender
+function celdaDecision(clId, ev, alId, info) {
+  const c = EV.CALIF(info.nota), d = `data-act="decidir" data-clase="${h(clId)}" data-e="${ev}" data-al="${alId}"`;
+  if (info.suspende) return `<td>${c} <button class="icono no-imprimir" ${d} title="Suspendido por decisión tuya (calculada ${fmt(info.calculada)})${info.motivo ? ': ' + h(info.motivo) : ''}. Pulsa para cambiarlo.">✋</button></td>`;
+  if (info.nota != null && EV.aprueba(info.nota) && info.nota < 5) return `<td>${c} <button class="icono no-imprimir" ${d} title="Aprueba con ${fmt(info.nota)} por la escala (desde ${fmt(EV.escala().SU)}). Pulsa si decides suspender.">⚖️</button></td>`;
+  return `<td>${c}</td>`;
+}
 function vNotas(cl) {
   const al = alumnosVista(cl), pr = EV.pruebasDe(cl.id, evSel), pesos = EV.ponderacion(cl.id, evSel);
   const estad = tablaEstad(cl, evSel === 0 ? a => EV.notaFinal(cl.id, a.id) : a => EV.notaEval(cl.id, evSel, a.id, pr).nota);
@@ -603,8 +611,8 @@ function vNotas(cl) {
     <button class="btn mini sec no" data-act="importarExcel" data-clase="${cl.id}">📥 Importar Excel</button></div>`;
   if (!al.length) return `<div class="card">${cab}<div class="vacio">Sin alumnado.</div></div>`;
   if (evSel === 0) {
-    const filas = al.map(a => { const ns = [1, 2, 3].map(e => EV.notaEval(cl.id, e, a.id).nota); const f = EV.notaFinal(cl.id, a.id); const c = cur ? EV.notaCriterios(cl.id, a.id, cur.criterios).nota : null;
-      return `<tr class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><td>${gTag(a, verColores(cl))}${h(nombreAl(a))}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b></td><td>${EV.CALIF(f)}</td>${cur ? `<td class="muted">${fmt(c)}</td>` : ''}</tr>`; }).join('');
+    const filas = al.map(a => { const ns = [1, 2, 3].map(e => EV.notaEval(cl.id, e, a.id).nota); const fi = EV.notaFinalInfo(cl.id, a.id), f = fi.nota; const c = cur ? EV.notaCriterios(cl.id, a.id, cur.criterios).nota : null;
+      return `<tr class="enlace" data-href="alumno/${encodeURIComponent(a.id)}"><td>${gTag(a, verColores(cl))}${h(nombreAl(a))}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b>${fi.suspende ? ` <span class="muted small">(${fmt(fi.calculada)})</span>` : ''}</td>${celdaDecision(cl.id, 0, a.id, fi)}${cur ? `<td class="muted">${fmt(c)}</td>` : ''}</tr>`; }).join('');
     return `<div class="card" style="overflow-x:auto">${cab}<h2>Evaluación final</h2><table class="tabla notas"><thead><tr><th>Alumno/a</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th><th></th>${cur ? '<th title="Nota calculada con los pesos de los criterios de la programación">Por criterios</th>' : ''}</tr></thead><tbody>${filas}</tbody></table>
       <p class="muted small">Final = media de las evaluaciones con nota. «Por criterios» usa los pesos de la programación y solo cuenta pruebas vinculadas a criterios.</p></div>` + estad;
   }
@@ -615,12 +623,12 @@ function vNotas(cl) {
     ? `<th class="prueba" data-href="calificar/${encodeURIComponent(c.p.id)}" title="${h(EV.TIPOS[c.p.tipo] || '')}${COMP.textoEvalua(c.p) ? ' · ' + h(COMP.textoEvalua(c.p)) : ''}"><span class="tp tp-${c.p.tipo}"></span>${h(c.p.nombre)}${EV.maxDe(c.p) !== 10 ? ` /${fmt(EV.maxDe(c.p))}` : ''}</th>`
     : `<th class="prueba suma" title="Suma de ${h(c.suma.partes.map(x => x.nombre).join(' + '))}, sobre 10">Σ ${h(c.suma.partes.map(x => x.nombre).join('+'))}</th>`).join('');
   const filas = al.map(a => {
-    const { nota, medias } = EV.notaEval(cl.id, evSel, a.id, pr);
+    const ne = EV.notaEval(cl.id, evSel, a.id, pr), { nota, medias } = ne;
     return `<tr><td class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${gTag(a, verColores(cl))}${h(nombreAl(a))}</td>
       ${cols.map(c => { if (c.suma) { const v = EV.valorUnidad(c.suma, a.id); return `<td class="suma ${clsNota(v)}"><b>${fmt(v)}</b></td>`; }
         const k = EV.calif(c.p.id, a.id), v = EV.valor(k); return `<td class="${clsNota(v)}">${k?.np ? 'NP' : fmt(EV.bruto(k))}</td>`; }).join('')}
       ${tiposUsados.map(t => `<td class="med">${fmt(medias[t])}</td>`).join('')}
-      <td class="${clsNota(nota)}"><b>${fmt(nota)}</b></td><td>${EV.CALIF(nota)}</td></tr>`;
+      <td class="${clsNota(nota)}"><b>${fmt(nota)}</b>${ne.suspende ? ` <span class="muted small">(${fmt(ne.calculada)})</span>` : ''}</td>${celdaDecision(cl.id, evSel, a.id, ne)}</tr>`;
   }).join('');
   return `<div class="card" style="overflow-x:auto">${cab}
     <p class="small">Ponderación: ${tiposUsados.map(t => `${EV.TIPOS[t]} <b>${fmt(pesos[t] || 0)} %</b>`).join(' · ')}</p>
@@ -1054,6 +1062,11 @@ function vAjustes() {
       </div>
       <p class="muted small">Se guardan cifradas dentro del cuaderno y pasan al móvil con Enviar/Traer.</p>
     </div>
+    <div class="card"><h2>🎯 Escala de calificación</h2>
+      <p class="small">${['SU', 'BI', 'NT', 'SB'].map(k => `<span class="chip">${k} desde ${fmt(EV.escala()[k])}</span>`).join(' ')}</p>
+      <button class="btn mini sec no" data-act="editarEscala">✏️ Cambiar</button>
+      <p class="muted small">El aprobado (SU) se puede poner en 4,6 o en 5. En la tabla de notas, ⚖️ permite suspender a un alumno concreto entre el aprobado y 5.</p>
+    </div>
     <div class="card"><h2>📥 Alumnado y notas de mis Excel</h2>
       <p class="small">Elige a la vez todos los Excel de «Faltas y notas». La app reconoce cada grupo por el nombre del archivo, trae el alumnado real (y borra el ficticio) y las notas de las evaluaciones que marques.</p>
       <button class="btn mini no" data-act="importarExcel">📥 Importar mis Excel</button>
@@ -1408,6 +1421,35 @@ const ACCIONES = {
   async examenesPlan({ clase }) { await examenesPlan(clase); },
   async nuevaPrueba({ clase }) { await formPrueba({ clase, ev: evSel, tipo: 'examen', fecha: M.iso(new Date()), criterios: [] }); },
   async editarPrueba({ id }) { await formPrueba(M.get('pruebas', id)); },
+  async decidir({ clase, e, al }) {
+    const ev = Number(e), a = M.get('alumnos', al), info = ev ? EV.notaEval(clase, ev, al) : EV.notaFinalInfo(clase, al);
+    const id = EV.idDecision(clase, ev, al), d = M.get('decisiones', id);
+    const r = await modal(`<h2>⚖️ Decidir la calificación</h2>
+      <p><b>${h(nombreAl(a))}</b> · ${ev ? ev + '.ª evaluación' : 'evaluación final'} · nota calculada <b>${fmt(info.calculada)}</b></p>
+      <p class="small">Por la escala aprueba desde ${fmt(EV.escala().SU)}. Si lo consideras, puedes suspender: la nota pasa a <b>${EV.notaSuspensa(info.calculada)} (IN)</b> en el cuaderno, los informes y las estadísticas.</p>
+      <label class="check"><input type="checkbox" name="suspende" ${d?.suspende ? 'checked' : ''}> Suspender</label>
+      <label class="campo">Motivo (sale en el informe de calificación) ${dictarBtn('motivo')}</label><textarea name="motivo" rows="2" placeholder="No ha entregado el trabajo obligatorio; no alcanza los criterios mínimos…">${h(d?.motivo || '')}</textarea>
+      ${botonesModal('Guardar')}`);
+    if (!r) return;
+    if (r.suspende) M.put('decisiones', { id, clase, ev, alumno: al, suspende: true, motivo: r.motivo || '', fecha: M.iso(new Date()) });
+    else if (d) M.borrar('decisiones', id);
+    toast(r.suspende ? 'Calificación: suspenso por decisión tuya.' : 'Se aplica la escala.'); pintar();
+  },
+  async editarEscala() {
+    const c = curso(), e = EV.escala();
+    const r = await modal(`<h2>🎯 Escala de calificación · ${h(cursoId)}</h2>
+      <p class="small">Nota mínima de cada calificación. <b>SU</b> es el aprobado. Se aplica a colores, aprobados, informes y estadísticas.</p>
+      <div class="fila" style="flex-wrap:wrap">${['SU', 'BI', 'NT', 'SB'].map(k => `<div><label class="campo">${k}</label><input name="${k}" value="${fmt(e[k])}" style="width:70px" required></div>`).join('')}</div>
+      <p class="muted small">Por defecto: SU 4,6 · BI 5,6 · NT 6,6 · SB 8,6. Entre el aprobado y 5 puedes suspender a un alumno concreto con ⚖️ en la tabla de notas.</p>
+      ${botonesModal('Guardar', '<button class="btn sec" value="def" formnovalidate style="margin-right:auto">Por defecto</button>')}`);
+    if (!r) return;
+    let esc = null;
+    if (r._accion !== 'def') {
+      esc = Object.fromEntries(['SU', 'BI', 'NT', 'SB'].map(k => [k, Number(String(r[k]).replace(',', '.'))]));
+      if (Object.values(esc).some(v => isNaN(v) || v < 0 || v > 10) || !(esc.SU < esc.BI && esc.BI < esc.NT && esc.NT < esc.SB)) return toast('Revisa la escala: números entre 0 y 10, de menor a mayor.');
+    }
+    M.put('cursos', { ...c, escala: esc }); toast('Escala guardada.'); pintar();
+  },
   async ponderar({ clase }) {
     const p = EV.ponderacion(clase, evSel);
     const r = await modal(`<h2>⚖️ Ponderación · ${evSel}.ª evaluación</h2><p class="muted small">Porcentaje de cada instrumento. Lo que no uses, déjalo en 0.</p>

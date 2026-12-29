@@ -19,7 +19,7 @@ const notaDe = (cl, a, ev) => ev ? EV.notaEval(cl.id, ev, a.id).nota : EV.notaFi
 const pct = (a, b) => b ? Math.round(100 * a / b) : null;
 function resumenClase(cl, ev) {
   const al = X.alumnosClase(cl), ns = al.map(a => ({ a, n: notaDe(cl, a, ev) })).filter(x => x.n != null);
-  return { al, ns, media: media(ns.map(x => x.n)), aprob: ns.filter(x => x.n >= 5).length, n: ns.length };
+  return { al, ns, media: media(ns.map(x => x.n)), aprob: ns.filter(x => EV.aprueba(x.n)).length, n: ns.length };
 }
 const nombreCl = cl => cl.corto || cl.nombre;
 
@@ -60,7 +60,7 @@ function vInformes() {
   // evolución prueba a prueba (media del grupo, sobre 10)
   const pruebas = EV.pruebasDe(sel.id, evInf || null).filter(p => p.fecha).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const evo = pruebas.map(p => ({ p, v: media(rc.al.map(a => { const c = EV.calif(p.id, a.id); return c ? EV.valor(c) : null; })) })).filter(x => x.v != null);
-  const bajo5 = rc.ns.filter(x => x.n < 5).sort((a, b) => a.n - b.n);
+  const bajo5 = rc.ns.filter(x => !EV.aprueba(x.n)).sort((a, b) => a.n - b.n);
   const clase = `${filtro}<div class="card"><h2>📚 ${X.h(sel.nombre)} · ${EVN[evInf]}</h2>
     <div class="rejilla kpis"><div><b>${X.fmt(rc.media)}</b><span>nota media</span></div><div><b>${pct(rc.aprob, rc.n) ?? '—'}${rc.n ? ' %' : ''}</b><span>aprueban (${rc.aprob} de ${rc.n})</span></div><div><b>${bajo5.length}</b><span>suspenden</span></div><div><b>${rc.al.length}</b><span>alumnos</span></div></div>
     <div class="rejilla graf2">
@@ -83,7 +83,7 @@ function vInformes() {
     const regs = al.map(a => M.get('tut_evals', `${a.id}|ev${evT}`)).filter(r => r?.notas);
     if (regs.length) {
       const mats = [...new Set(regs.flatMap(r => Object.keys(r.notas)))];
-      const porMat = mats.map(m => { const v = regs.map(r => r.notas[m]).filter(n => typeof n === 'number'); return { m, n: v.length, ap: v.filter(n => n >= 5).length, media: media(v) }; }).filter(x => x.n).sort((a, b) => a.ap / a.n - b.ap / b.n);
+      const porMat = mats.map(m => { const v = regs.map(r => r.notas[m]).filter(n => typeof n === 'number'); return { m, n: v.length, ap: v.filter(n => EV.aprueba(n)).length, media: media(v) }; }).filter(x => x.n).sort((a, b) => a.ap / a.n - b.ap / b.n);
       const sus = [0, 1, 2, 3, 4].map(k => ({ label: k === 4 ? '4+' : String(k), v: regs.filter(r => k === 4 ? r.suspensas >= 4 : r.suspensas === k).length }));
       const evoG = [1, 2, 3].map(e => media(al.map(a => M.get('tut_evals', `${a.id}|ev${e}`)?.media ?? null)));
       tut = `<div class="card"><h2>🎓 Tutoría · ${X.h(g.nombre)} · ${evT === 4 ? 'Final' : evT + '.ª evaluación'} (acta)</h2>

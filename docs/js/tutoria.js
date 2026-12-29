@@ -314,7 +314,7 @@ function tEvaluaciones(g, al) {
 function tablaActa(g, R, mats, cab, gr) {
   const celda = n => typeof n === 'number' ? `<td class="${X.clsNota(n)}">${X.fmt(n)}</td>` : `<td class="muted">${X.h(n ?? '')}</td>`;
   const porMat = mats.map(m => { const v = R.map(x => x.r.notas?.[m]).filter(n => typeof n === 'number');
-    return { m, n: v.length, media: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, ap: v.filter(n => n >= 5).length }; });
+    return { m, n: v.length, media: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, ap: v.filter(n => EV.aprueba(n)).length }; });
   const conNotas = R.filter(x => x.r.notas && Object.keys(x.r.notas).length);
   const dist = [0, 1, 2, 3].map(n => conNotas.filter(x => n === 3 ? x.r.suspensas >= 3 : x.r.suspensas === n).length);
   const medias = conNotas.map(x => x.r.media).filter(n => n != null), mediaGrupo = medias.length ? medias.reduce((a, b) => a + b, 0) / medias.length : null;

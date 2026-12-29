@@ -74,7 +74,13 @@ export function ponderacion(clase, ev) {
 }
 export const guardarPonderacion = (clase, ev, pesos) => M.put('ponderacion', { id: `${clase}|${ev}`, clase, ev, pesos });
 
-export const CALIF = n => n == null ? '' : n >= 8.6 ? 'SB' : n >= 6.6 ? 'NT' : n >= 5.6 ? 'BI' : n >= 4.6 ? 'SU' : 'IN';
+// Escala de calificación del curso (se cambia en Ajustes). SU marca el aprobado.
+export const ESCALA_DEF = { SU: 4.6, BI: 5.6, NT: 6.6, SB: 8.6 };
+let ESC = { ...ESCALA_DEF };
+export const escala = () => ESC;
+export const fijarEscala = e => { ESC = { ...ESCALA_DEF, ...(e || {}) }; };
+export const aprueba = n => n != null && n >= ESC.SU;
+export const CALIF = n => n == null ? '' : n >= ESC.SB ? 'SB' : n >= ESC.NT ? 'NT' : n >= ESC.BI ? 'BI' : n >= ESC.SU ? 'SU' : 'IN';
 const media = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 export const r2 = n => n == null ? null : Math.round(n * 100) / 100;
 
@@ -84,8 +90,14 @@ export function notaEval(clase, ev, alumno, pruebas = pruebasDe(clase, ev)) {
   for (const u of unidadesDeNota(pruebas)) { const v = valorUnidad(u, alumno); if (v != null) (porTipo[u.tipo] ||= []).push(v); }
   let suma = 0, w = 0; const medias = {};
   for (const [t, vs] of Object.entries(porTipo)) { medias[t] = media(vs); const pw = Number(pesos[t]) || 0; if (pw) { suma += medias[t] * pw; w += pw; } }
-  return { nota: w ? r2(suma / w) : null, medias };
+  const calc = w ? r2(suma / w) : null, d = decisionDe(clase, ev, alumno, calc);
+  return { nota: d ? notaSuspensa(calc) : calc, medias, calculada: calc, suspende: !!d, motivo: d?.motivo || '' };
 }
+// Decisión del profesor: suspender aunque la nota llegue al aprobado de la escala (p. ej., 4,6 a 4,99).
+// La nota pasa a la entera de suspenso (máximo 4); se guarda la calculada y el motivo. ev = 0: nota final.
+export const idDecision = (clase, ev, alumno) => `${clase}|${ev}|${alumno}`;
+export const decisionDe = (clase, ev, alumno, calc) => { if (calc == null || !aprueba(calc)) return null; const d = M.get('decisiones', idDecision(clase, ev, alumno)); return d?.suspende ? d : null; };
+export const notaSuspensa = n => Math.min(4, Math.floor(n));
 // Nota por criterios (programación): media de las pruebas de cada criterio, ponderada con su peso.
 export function notaCriterios(clase, alumno, criterios, ev = null) {
   const us = unidadesDeNota(pruebasDe(clase, ev)).filter(u => u.criterios.length);
@@ -95,10 +107,12 @@ export function notaCriterios(clase, alumno, criterios, ev = null) {
   for (const c of criterios || []) { const m = media(porCrit[c.id] || []); if (m == null) continue; det[c.id] = r2(m); s += m * (c.peso || 0); w += (c.peso || 0); }
   return { nota: w ? r2(s / w) : null, det };
 }
-export function notaFinal(clase, alumno) {
+export function notaFinalInfo(clase, alumno) {
   const ns = [1, 2, 3].map(ev => notaEval(clase, ev, alumno).nota).filter(n => n != null);
-  return ns.length ? r2(media(ns)) : null;
+  const calc = ns.length ? r2(media(ns)) : null, d = decisionDe(clase, 0, alumno, calc);
+  return { nota: d ? notaSuspensa(calc) : calc, calculada: calc, suspende: !!d, motivo: d?.motivo || '' };
 }
+export const notaFinal = (clase, alumno) => notaFinalInfo(clase, alumno).nota;
 
 // ======================================================================
 // Lector mínimo de .xlsx (ZIP + XML) en el navegador. Nada sale del dispositivo.
