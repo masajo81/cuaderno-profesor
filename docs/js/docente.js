@@ -126,6 +126,10 @@ function vInformePD(clId, ev) {
 const ESTADO = { curso: 'En recuperación', superada: 'Superada', no: 'No superada' };
 const ESTADO_CLS = { curso: '', superada: 'est-j', no: 'alerta' };
 const pendDe = alId => M.all('pendientes', p => p.alumno === alId);
+// Alumno de la pendiente: uno de mis grupos o uno al que no doy clase (solo nombre y grupo)
+const alPend = p => p.alumno ? M.get('alumnos', p.alumno) : (p.libreNombre ? { id: '', nombre: p.libreNombre, apellidos: p.libreApellidos || '', libre: true, grupoTxt: p.libreGrupo || '' } : null);
+const grupoAl = a => a.libre ? a.grupoTxt : (M.get('grupos', a.grupo)?.nombre || '');
+const nomAl = a => a.libre ? `<span title="No le doy clase">${X.h(X.nombreAl(a))}</span>` : `<span class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</span>`;
 const alumnosCurso = () => X.gruposCurso().flatMap(g => X.alumnosDe(g.id).map(a => ({ ...a, g: g.nombre })));
 const mediaPend = p => { const ns = (p.fechas || []).filter(f => String(f.nota ?? '').trim() !== '').map(f => Number(String(f.nota).replace(',', '.'))).filter(n => !isNaN(n)); return ns.length ? media(ns) : null; };
 const notaPend = p => String(p.notaFinal ?? '').trim() !== '' ? Number(String(p.notaFinal).replace(',', '.')) : mediaPend(p);
@@ -137,12 +141,12 @@ function tarjetaClases() {
 }
 
 function vPendientes() {
-  const ps = M.all('pendientes').map(p => ({ p, a: M.get('alumnos', p.alumno) })).filter(x => x.a).sort((x, y) => (x.p.estado || 'curso').localeCompare(y.p.estado || 'curso') || X.nombreAl(x.a).localeCompare(X.nombreAl(y.a), 'es'));
+  const ps = M.all('pendientes').map(p => ({ p, a: alPend(p) })).filter(x => x.a).sort((x, y) => (x.p.estado || 'curso').localeCompare(y.p.estado || 'curso') || X.nombreAl(x.a).localeCompare(X.nombreAl(y.a), 'es'));
   const prox = ps.flatMap(x => (x.p.fechas || []).filter(f => f.fecha >= hoy()).map(f => ({ ...x, f }))).sort((a, b) => a.f.fecha.localeCompare(b.f.fecha)).slice(0, 6);
   return X.cabecera('📌 Materias pendientes', `<button class="btn mini" data-act="pendEditar">+ Añadir</button>`, '#clases') + `
   ${prox.length ? `<div class="card"><h2>📅 Próximas fechas</h2><ul class="lista">${prox.map(x => `<li><span class="small" style="width:96px">${X.fechaCorta(x.f.fecha)}</span><span class="nom">${X.h(X.nombreAl(x.a))} · ${X.h(x.f.nombre || (x.f.tipo === 'examen' ? 'Examen' : 'Entrega'))} <span class="muted small">${X.h(x.p.materia)}</span></span></li>`).join('')}</ul></div>` : ''}
   <div class="card">${ps.length ? `<div style="overflow-x:auto"><table class="tabla"><thead><tr><th class="izq">Alumno/a</th><th class="izq">Materia pendiente</th><th class="izq">Responsable</th><th>Pruebas</th><th>Nota</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${ps.map(({ p, a }) => { const n = notaPend(p); return `<tr><td class="izq"><span class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</span> <span class="muted small">${X.h(M.get('grupos', a.grupo)?.nombre || '')}</span></td>
+    ${ps.map(({ p, a }) => { const n = notaPend(p); return `<tr><td class="izq">${nomAl(a)} <span class="muted small">${X.h(grupoAl(a))}${a.libre ? ' · no le doy clase' : ''}</span></td>
       <td class="izq small">${X.h(p.materia)}</td><td class="izq small">${p.responsable === 'otro' ? X.h(p.profesor || 'Otro profesor/a') : 'Yo'}</td>
       <td class="small">${(p.fechas || []).filter(f => f.nota !== '' && f.nota != null).length} de ${(p.fechas || []).length}</td><td class="${X.clsNota(n)}">${X.fmt(n)}</td>
       <td><span class="chip ${ESTADO_CLS[p.estado || 'curso']}">${ESTADO[p.estado || 'curso']}</span>${p.informada ? ' <span title="Familia informada">👪✔</span>' : ''}</td>
@@ -152,11 +156,11 @@ function vPendientes() {
 }
 
 function vPlanPend(id) {
-  const p = M.get('pendientes', id), a = p && M.get('alumnos', p.alumno); if (!a) return X.cabecera('No encontrado', '', '#pendientes');
+  const p = M.get('pendientes', id), a = p && alPend(p); if (!a) return X.cabecera('No encontrado', '', '#pendientes');
   const n = notaPend(p);
   return X.cabecera('📄 Plan de recuperación', `<button class="btn mini sec no-imprimir" data-act="pendEditar" data-id="${p.id}">✏️ Editar</button>`, '#pendientes') + `
   <div class="card acta-reu">${cabDoc('PLAN DE RECUPERACIÓN DE MATERIA PENDIENTE', X.h(p.materia))}
-    <p><b>Alumno/a:</b> ${X.h(X.nombreAl(a))} · <b>Grupo actual:</b> ${X.h(M.get('grupos', a.grupo)?.nombre || '')} · <b>Materia pendiente:</b> ${X.h(p.materia)}</p>
+    <p><b>Alumno/a:</b> ${X.h(X.nombreAl(a))} · <b>Grupo actual:</b> ${X.h(grupoAl(a))} · <b>Materia pendiente:</b> ${X.h(p.materia)}</p>
     <p><b>Responsable del seguimiento:</b> ${p.responsable === 'otro' ? X.h(p.profesor || 'Departamento') : 'El profesor / la profesora de la materia en el curso actual'}</p>
     <h3>Plan de trabajo</h3><p>${p.plan ? X.br(p.plan) : '—'}</p>
     <h3>Calendario de pruebas y entregas</h3>${(p.fechas || []).length ? `<table class="tabla"><thead><tr><th>Fecha</th><th class="izq">Qué</th><th>Tipo</th><th>Nota</th></tr></thead><tbody>
@@ -176,7 +180,7 @@ function fichaPendientes(a) {
 export function avisosHoy(f = hoy()) {
   const d = M.deIso(f); d.setDate(d.getDate() + 3); const en3 = M.iso(d), out = [];
   for (const p of M.all('pendientes', p => (p.estado || 'curso') === 'curso')) for (const x of p.fechas || []) if (x.fecha >= f && x.fecha <= en3) {
-    const a = M.get('alumnos', p.alumno); if (a) out.push(`<div class="aviso"><span>📌 Materia pendiente: <b>${X.h(x.nombre || (x.tipo === "examen" ? "examen" : "entrega"))}</b> de ${X.h(X.nombreAl(a))} (${X.h(p.materia)}) el ${X.fechaCorta(x.fecha)}</span><button class="btn mini sec no" data-href="pendientes">Ver</button></div>`);
+    const a = alPend(p); if (a) out.push(`<div class="aviso"><span>📌 Materia pendiente: <b>${X.h(x.nombre || (x.tipo === "examen" ? "examen" : "entrega"))}</b> de ${X.h(X.nombreAl(a))} (${X.h(p.materia)}) el ${X.fechaCorta(x.fecha)}</span><button class="btn mini sec no" data-href="pendientes">Ver</button></div>`);
   }
   return out.join('');
 }
@@ -206,7 +210,8 @@ const ACCIONES = {
     const als = alumnosCurso().sort((a, b) => (a.g + X.nombreAl(a)).localeCompare(b.g + X.nombreAl(b), 'es'));
     const fechas = (p.fechas || []).map(f => `${f.fecha || ''} | ${f.tipo === 'examen' ? 'examen' : 'entrega'} | ${f.nombre || ''} | ${f.nota ?? ''}`).join('\n');
     const r = await X.modal(`<h2>${id ? 'Editar' : 'Nueva'} materia pendiente</h2>
-      <label class="campo">Alumno/a</label><select name="alumno" required>${als.map(a => `<option value="${a.id}" ${p.alumno === a.id ? 'selected' : ''}>${X.h(a.g)} · ${X.h(X.nombreAl(a))}</option>`).join('')}</select>
+      <label class="campo">Alumno/a</label><select name="alumno" id="pend-al">${als.map(a => `<option value="${a.id}" ${p.alumno === a.id ? 'selected' : ''}>${X.h(a.g)} · ${X.h(X.nombreAl(a))}</option>`).join('')}<option value="" ${p.id && !p.alumno ? 'selected' : ''}>➕ Alumno/a al que no doy clase…</option></select>
+      <div id="pend-libre" class="fila" style="flex-wrap:wrap"><div style="flex:2"><label class="campo">Apellidos</label><input name="libreApellidos" value="${X.h(p.libreApellidos || '')}"></div><div style="flex:1"><label class="campo">Nombre</label><input name="libreNombre" value="${X.h(p.libreNombre || '')}"></div><div style="flex:1"><label class="campo">Grupo</label><input name="libreGrupo" value="${X.h(p.libreGrupo || '')}" placeholder="4.º ESO B"></div></div>
       <label class="campo">Materia pendiente (y curso)</label><input name="materia" required list="dl-pend" value="${X.h(p.materia || '')}"><datalist id="dl-pend">${NIVELES.map(n => `<option value="Geografía e Historia · ${n}">`).join('')}<option value="Historia del Mundo Contemporáneo · 1.º Bachillerato"></datalist>
       <div class="fila"><div><label class="campo">Responsable</label><select name="responsable"><option value="yo" ${p.responsable !== 'otro' ? 'selected' : ''}>Yo</option><option value="otro" ${p.responsable === 'otro' ? 'selected' : ''}>Otro profesor/a</option></select></div>
         <div style="flex:1"><label class="campo">Nombre (si es otro)</label><input name="profesor" value="${X.h(p.profesor || '')}"></div></div>
@@ -216,13 +221,14 @@ const ACCIONES = {
       <div class="fila"><div><label class="campo">Nota final</label><input name="notaFinal" value="${X.h(p.notaFinal ?? '')}" style="width:80px" placeholder="auto"></div>
         <div style="flex:1"><label class="campo">Estado</label><select name="estado">${Object.entries(ESTADO).map(([k, t]) => `<option value="${k}" ${(p.estado || 'curso') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
       <label class="check"><input type="checkbox" name="informada" ${p.informada ? 'checked' : ''}> La familia ha recibido el plan</label>
-      ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`);
+      ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`, { onOpen: f => { const s = f.querySelector('#pend-al'), l = f.querySelector('#pend-libre'), ver = () => { l.style.display = s.value ? 'none' : ''; l.querySelector('[name=libreNombre]').required = !s.value; }; s.addEventListener('change', ver); ver(); } });
     if (!r) return;
     if (r._accion === 'borrar') { if (confirm('¿Borrar esta materia pendiente?')) M.borrar('pendientes', id); return X.pintar(); }
     const fs = (r.fechas || '').split('\n').map(l => l.split('|').map(s => s.trim())).filter(x => x[0] || x[2]).map(([fecha, tipo, nombre, nota]) => ({ fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : '', tipo: /exam/i.test(tipo || '') ? 'examen' : 'entrega', nombre: nombre || '', nota: nota ?? '' }));
     const { _accion, fechas: _f, ...v } = r;
+    if (r.alumno) { v.libreNombre = v.libreApellidos = v.libreGrupo = ''; } else v.alumno = '';
     M.put('pendientes', { ...p, ...v, informada: !!r.informada, fechas: fs });
-    const dv = M.get('diversidad', r.alumno); if (!dv?.nec?.pendiente) M.put('diversidad', { id: r.alumno, medidas: [], ...(dv || {}), nec: { ...(dv?.nec || {}), pendiente: true } }, { silencioso: true });
+    const dv = r.alumno && M.get('diversidad', r.alumno); if (r.alumno && !dv?.nec?.pendiente) M.put('diversidad', { id: r.alumno, medidas: [], ...(dv || {}), nec: { ...(dv?.nec || {}), pendiente: true } }, { silencioso: true });
     X.toast('Materia pendiente guardada.'); X.pintar();
   }
 };

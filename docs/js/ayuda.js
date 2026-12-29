@@ -26,3 +26,5 @@ export const AYUDA = {
   stilus: ['Parte de faltas para pasar a Stilus e importación de informes de Stilus.', 'La app no entra en Stilus: tú pegas o subes los datos.']
 };
 export const ATAJOS = ['/ : buscar alumno', 'Esc : cerrar el buscador'];
+AYUDA.privacidad = ['Qué datos guarda el cuaderno, dónde (cifrados, solo aquí y en tu OneDrive) y con qué base legal.', '🧹 Limpieza de fin de curso: borra cuestionarios, salud y contactos de un curso.', '👁 Modo revisión: para enseñarlo sin que se pueda cambiar nada.'];
+AYUDA.nuevocurso = ['Pasos para empezar el curso siguiente sin perder nada del actual.', 'Primero copia y exporta; después crea el curso, carga horario, recursos y alumnado.'];

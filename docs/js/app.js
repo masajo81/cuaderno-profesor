@@ -18,8 +18,9 @@ import * as COMP from './competencias.js';
 import * as EXP from './expediente.js';
 import * as DOC from './docente.js';
 import { AYUDA, ATAJOS } from './ayuda.js';
+import * as PRIV from './privacidad.js';
 
-const VERSION = '0.22.1 · Guia rapida';
+const VERSION = '0.23.0 · Revision, privacidad y nuevo curso';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -32,6 +33,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let cursoId = null;
 let fechaVista = new Date();
 let ajustes = { bloqueoMin: 10 };
+let revision = null;   // modo revisión: { ocultar }
 let tabClase = 'diario';
 
 // ======================================================================
@@ -43,7 +45,7 @@ function toast(msg, ms = 2600) {
 }
 
 // Abre un formulario modal. Devuelve los campos (objeto) o null si se cancela.
-function modal(html, { onOpen } = {}) {
+function modal(html, { onOpen, libre = false } = {}) {
   const dlg = $('#modal'), form = $('#modal-form');
   form.innerHTML = html;
   dlg.returnValue = '';
@@ -59,6 +61,12 @@ function modal(html, { onOpen } = {}) {
     dlg.showModal();
     activarDictado(form);
     onOpen?.(form);
+    if (revision && !libre) {   // en modo revisión los formularios se ven pero no se guardan
+      form.querySelectorAll('input, select, textarea, button[type=button]').forEach(x => { x.disabled = true; });
+      form.querySelectorAll('button[value]').forEach(b => { if (b.value === 'cancel') b.textContent = 'Cerrar'; else if (b.textContent.trim() !== 'Entendido') b.remove(); });
+      if (!form.querySelector('button[value]')) form.insertAdjacentHTML('beforeend', '<div class="acciones"><button class="btn" value="cancel">Cerrar</button></div>');
+      form.insertAdjacentHTML('afterbegin', '<p class="aviso info">👁 Modo revisión: solo lectura.</p>');
+    }
   });
 }
 const botonesModal = (ok = 'Guardar', extra = '') =>
@@ -246,8 +254,8 @@ function pintar() {
   const fn = VISTAS[v] || vHoy;
   const sec = SECCION[v] || v;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.v === sec));
-  $('#nav a[data-v="tutoria"]')?.classList.toggle('hidden', !gruposCurso().some(g => g.tutoria));
-  $('#vista').innerHTML = fn(...args.map(decodeURIComponent));
+  $('#nav a[data-v="tutoria"]')?.classList.toggle('hidden', !gruposCurso().some(g => g.tutoria) || ocultoRev());
+  $('#vista').innerHTML = ocultoRev() && /^tut/.test(v) ? cabecera('Tutoría') + '<div class="card vacio">👁 Oculto en el modo revisión: datos confidenciales de tutoría.</div>' : fn(...args.map(decodeURIComponent));
   pintarEstado();
 }
 function router() { pintar(); window.scrollTo(0, 0); }
@@ -267,6 +275,26 @@ function pintarBuscar(inp) {
   box.innerHTML = rs.length ? rs.map(x => `<div class="buscar-fila"><button type="button" class="buscar-it" data-ir="alumno/${encodeURIComponent(x.a.id)}">${h(nombreAl(x.a))}<small>${h(x.g.nombre)}${x.a.neae ? ' · NEAE' : ''}</small></button>${x.g.tutoria ? `<button type="button" class="buscar-tut" data-ir="tutalumno/${encodeURIComponent(x.a.id)}" title="Ficha de tutoría">🎓</button>` : ''}</div>`).join('')
     : '<div class="buscar-vacio">Sin resultados</div>';
 }
+
+// ---------- Modo revisión (solo lectura, para la inspección o un compañero) ----------
+let ultAvisoRev = 0;
+const avisoLectura = () => { if (Date.now() - ultAvisoRev > 1500) { ultAvisoRev = Date.now(); toast('👁 Modo revisión: no se guardan cambios.'); } };
+const ocultoRev = () => !!revision?.ocultar;
+function aplicarRevision() {
+  document.body.classList.toggle('revision', !!revision);
+  M.fijarSoloLectura(!!revision, avisoLectura);
+  let bar = $('#revision-bar');
+  if (!revision) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'revision-bar'; bar.className = 'no-imprimir'; document.body.prepend(bar); }
+  bar.innerHTML = `👁 <b>Modo revisión</b> · solo lectura${revision.ocultar ? ' · tutoría y diversidad ocultas' : ''} <button class="btn mini" id="rev-salir">Salir</button>`;
+}
+document.addEventListener('click', async e => {
+  if (e.target.id !== 'rev-salir') return;
+  const r = await modal(`<h2>Salir del modo revisión</h2><label class="campo">Contraseña del cuaderno</label><input type="password" name="p" required autocomplete="current-password">${botonesModal('Salir')}`, { libre: true });
+  if (!r) return;
+  try { await ST.leerLocal(r.p); } catch { return toast('Contraseña incorrecta.'); }
+  revision = null; aplicarRevision(); router(); toast('Modo revisión desactivado.');
+});
 const cerrarBuscar = () => document.querySelectorAll('.buscar').forEach(b => { b.querySelector('.buscar-in').value = ''; b.querySelector('.buscar-res').classList.add('hidden'); });
 document.addEventListener('input', e => { if (e.target.classList?.contains('buscar-in')) pintarBuscar(e.target); });
 document.addEventListener('click', e => {
@@ -368,6 +396,8 @@ function avisos() {
   if (ST.esPC && e.permiso === 'prompt') out.push(`<div class="aviso"><span>🔐 Edge pide confirmar el acceso a la carpeta de OneDrive.</span><button class="btn mini" data-act="reconectar">Permitir</button></div>`);
   if (!ST.esPC && e.pendienteEnviar) out.push(`<div class="aviso"><span>↑ Tienes cambios sin enviar a OneDrive. Comprueba que la app OneDrive tiene activa la cuenta de <b>Educacyl</b>.</span><button class="btn mini" data-act="enviar">Enviar</button></div>`);
   if (e.error) out.push(`<div class="aviso ko"><span>✕ ${h(e.error)}</span></div>`);
+  const dDesc = ajustes.ultimaDescarga ? Math.floor((Date.now() - M.deIso(ajustes.ultimaDescarga)) / 864e5) : null;
+  if (curso() && !revision && (dDesc == null || dDesc >= 30)) out.push(`<div class="aviso info"><span>🗄️ ${dDesc == null ? 'Aún no has guardado' : 'Hace ' + dDesc + ' días que no guardas'} una copia cifrada fuera de OneDrive (pendrive o disco). Conviene hacerlo una vez al mes.</span><button class="btn mini" data-act="descargar">⬇ Copia cifrada</button></div>`);
   const sinAl = gruposCurso().filter(g => !alumnosDe(g.id).length);
   if (curso() && sinAl.length) out.push(`<div class="aviso info"><span>👥 ${sinAl.length === 1 ? 'Un grupo no tiene' : sinAl.length + ' grupos no tienen'} alumnado: ${sinAl.map(g => h(g.nombre)).join(', ')}.</span><button class="btn mini sec" data-href="grupos">Ver grupos</button></div>`);
   return out.join('');
@@ -906,13 +936,14 @@ fichaNotas.pestana = '📝 Notas';
 // Notas, criterios y evolución van juntos en una tarjeta con pestañas; lo demás (tutoría) va aparte
 let tabFicha = '';
 function fichaPiezas(a) {
-  const ps = FICHA_EXTRA.map(fn => ({ t: fn.pestana, html: fn(a) })).filter(x => x.html), con = ps.filter(x => x.t);
+  const ps = FICHA_EXTRA.filter(fn => !(ocultoRev() && fn.confidencial)).map(fn => ({ t: fn.pestana, html: fn(a) })).filter(x => x.html), con = ps.filter(x => x.t);
   if (!con.find(x => x.t === tabFicha)) tabFicha = con[0]?.t || '';
   const tabs = con.length > 1 ? `<div class="tabs no-imprimir">${con.map(x => `<button class="${x.t === tabFicha ? 'on' : ''}" data-act="tabFicha" data-t="${h(x.t)}">${x.t}</button>`).join('')}</div>` : '';
   return tabs + (con.find(x => x.t === tabFicha)?.html || '') + ps.filter(x => !x.t).map(x => x.html).join('');
 }
 let paqTarjeta = () => '';   // la pone paquetes.js
 let pendTarjeta = () => '';  // la pone docente.js
+let privTarjeta = () => '';  // la pone privacidad.js
 
 // ======================================================================
 // Vista: GRUPOS
@@ -1045,6 +1076,7 @@ function vAjustes() {
       <p class="muted small">Tus anotaciones reales no se tocan. Supone no lectivos el 12/10, 2/11, 7/12 y 8/12.</p>
     </div>` : ''}
     <h2 class="sec-aj">🔐 Seguridad y datos</h2>
+    ${privTarjeta()}
     <div class="card"><h2>🔐 Seguridad</h2>
       <label class="campo">Bloquear tras</label>
       <select id="sel-bloqueo">${[5, 10, 15, 30, 60].map(m => `<option value="${m}" ${m === ajustes.bloqueoMin ? 'selected' : ''}>${m} minutos sin uso</option>`).join('')}</select>
@@ -1525,7 +1557,12 @@ const ACCIONES = {
     C.setPassword(r.n1); await ST.guardarAhora({ forzarCopia: true }); toast('Contraseña cambiada.');
   },
   bloquear() { bloquear('Cuaderno bloqueado.'); },
-  descargar() { ST.descargarCopia(); },
+  async descargar() { await ST.descargarCopia(); ajustes.ultimaDescarga = M.iso(new Date()); await kvSet('ajustes', ajustes); pintar(); },
+  async revEntrar() {
+    const r = await modal(`<h2>👁 Modo revisión</h2><p class="small">Todo se puede ver y descargar; nada se puede cambiar. Para salir hace falta la contraseña.</p>
+      <label class="check"><input type="checkbox" name="ocultar" checked> Ocultar tutoría y atención a la diversidad (datos confidenciales)</label>${botonesModal('Activar')}`, { libre: true });
+    if (!r) return; revision = { ocultar: !!r.ocultar }; aplicarRevision(); location.hash = 'hoy'; router(); toast('👁 Modo revisión activado.');
+  },
   async borrarTodo() {
     const r = prompt('Esto borra los datos de ESTE dispositivo (no los de OneDrive). Escribe BORRAR para confirmar.');
     if (r !== 'BORRAR') return;
@@ -1558,7 +1595,7 @@ function aplicarHorario(cfg) {
   const T = TUT.instalar({ h, br, cabecera, elegirArchivo, imprimir, fichaStilus: S.fichaAlumno, resumenStilus: S.resumenStilus, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, router, nombreAl, alumnosDe, statsAlumno, clasesDeAlumno, clasesCurso, gruposCurso, fmt, clsNota });
   const K = CAL.instalar({ tabsInf: v => INF.tabsInformes(v), h, cabecera, fechaCorta, clasesCurso, curso, cursoId: () => cursoId, colorClase, pintar });
   Object.assign(VISTAS, K.VISTAS); Object.assign(SECCION, K.SECCION); Object.assign(ACCIONES, K.ACCIONES);
-  Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); FICHA_EXTRA.push(T.FICHA);
+  Object.assign(VISTAS, T.VISTAS); Object.assign(SECCION, T.SECCION); Object.assign(ACCIONES, T.ACCIONES); T.FICHA.confidencial = true; FICHA_EXTRA.push(T.FICHA);
   S.conectar({ importarActa: T.ACCIONES.importarActa });
   const RE = REU.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, curso, elegirArchivo });
   Object.assign(VISTAS, RE.VISTAS); Object.assign(SECCION, RE.SECCION); Object.assign(ACCIONES, RE.ACCIONES); AVISOS_HOY.push(RE.avisosHoy);
@@ -1572,9 +1609,13 @@ function aplicarHorario(cfg) {
   const P = COMP.instalar({ h, fmt, clsNota, gTag, nombreAl, alumnosVista, verColores: cl => cl.grupos.length > 1 && !grupoSel[cl.id], clasesDeAlumno, colorClase, pintar });
   Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); P.FICHA.pestana = '🧩 Criterios y competencias'; FICHA_EXTRA.splice(1, 0, P.FICHA);
   const XP = EXP.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, toast, pintar, nombreAl, fmt, clsNota, clasesDeAlumno, alumnosClase, statsAlumno, curso });
-  Object.assign(VISTAS, XP.VISTAS); Object.assign(SECCION, XP.SECCION); Object.assign(ACCIONES, XP.ACCIONES); FICHA_EXTRA.push(XP.FICHA);
+  Object.assign(VISTAS, XP.VISTAS); Object.assign(SECCION, XP.SECCION); Object.assign(ACCIONES, XP.ACCIONES); XP.FICHA.confidencial = true; FICHA_EXTRA.push(XP.FICHA);
   const DC = DOC.instalar({ tabsInf: v => INF.tabsInformes(v), h, br, cabecera, fechaCorta, modal, botonesModal, dictarBtn, toast, pintar, nombreAl, fmt, clsNota, clasesCurso, alumnosClase, gruposCurso, alumnosDe, curso });
   Object.assign(VISTAS, DC.VISTAS); Object.assign(SECCION, DC.SECCION); Object.assign(ACCIONES, DC.ACCIONES); FICHA_EXTRA.push(DC.FICHA); AVISOS_HOY.push(DC.avisosHoy); pendTarjeta = DC.tarjetaClases;
+  const PV = PRIV.instalar({ h, cabecera, fechaCorta, modal, botonesModal, toast, pintar, curso, cursoId: () => cursoId, bloqueoMin: () => ajustes.bloqueoMin,
+    activarCurso: async c => { cursoId = c; await kvSet('cursoActivo', c); },
+    copiaAntes: async () => { if (ST.esPC && ST.estado.permiso === 'granted') await ST.guardarAhora({ forzarCopia: true }); else await ST.descargarCopia(); } });
+  Object.assign(VISTAS, PV.VISTAS); Object.assign(SECCION, PV.SECCION); Object.assign(ACCIONES, PV.ACCIONES); privTarjeta = PV.tarjeta;
 }
 
 // ======================================================================

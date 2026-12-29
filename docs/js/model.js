@@ -20,7 +20,12 @@ const avisar = () => listeners.forEach(fn => fn());
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+// Modo revisión: no se guarda nada (devuelve el registro sin almacenarlo)
+let soloLectura = false, alBloquear = null;
+export const fijarSoloLectura = (v, fn) => { soloLectura = !!v; alBloquear = fn || null; };
+export const esSoloLectura = () => soloLectura;
 export function put(col, rec, { silencioso = false } = {}) {
+  if (soloLectura) { alBloquear?.(); return { ...rec, id: rec.id || uid() }; }
   const r = { ...rec, id: rec.id || uid(), mod: Date.now() };
   delete r.del;
   S.col[col][r.id] = r;
@@ -28,6 +33,7 @@ export function put(col, rec, { silencioso = false } = {}) {
   return r;
 }
 export function borrar(col, id) {
+  if (soloLectura) { alBloquear?.(); return; }
   const r = S.col[col][id];
   if (!r) return;
   S.col[col][id] = { id, del: true, mod: Date.now() };
