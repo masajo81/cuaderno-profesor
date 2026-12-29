@@ -427,3 +427,7 @@ table.comp .col-fin { background: rgba(0,0,0,.04); border-left: 2px solid rgba(0
 /* Cuestionario inicial */
 .tabla.cuest td:first-child { width: 45%; }
 .tabla.cuest ol { margin: 0; padding-left: 18px; }
+/* Dossier e informe de calificación */
+.dossier h3 { border-bottom: 1px solid #bbb; padding-bottom: 3px; margin-top: 22px; }
+.dossier .tabla td, .dossier .tabla th, .acta-reu .tabla td { font-family: system-ui, sans-serif; }
+@media print { .dossier h3 { break-after: avoid; } .dossier .tabla tr, .no-romper { break-inside: avoid; } }

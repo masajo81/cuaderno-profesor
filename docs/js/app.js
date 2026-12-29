@@ -15,8 +15,9 @@ import * as INF from './informes.js';
 import * as PAQ from './paquetes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
+import * as EXP from './expediente.js';
 
-const VERSION = '0.20.0 · Actas de reuniones y cuestionario para imprimir';
+const VERSION = '0.21.0 · Diversidad, informe de calificacion y dossier';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -490,7 +491,7 @@ function vClase(id) {
     cuerpo = RENDER_EXTRA_CLASE[tabClase](cl);
   }
   const gsCl = cl.grupos.map(g => M.get('grupos', g)).filter(Boolean), esTut = gsCl.some(g => g.tutoria);
-  const botonesCl = `<button class="btn mini ${esTut ? '' : 'sec'}" data-act="claseTutoria" data-id="${cl.id}" title="Marca o quita este grupo como tu tutoría">${esTut ? '★ Mi tutoría' : '☆ Marcar tutoría'}</button><button class="btn mini sec" data-act="editarClase" data-id="${cl.id}">✏️ Editar clase</button>`;
+  const botonesCl = `<button class="btn mini ${esTut ? '' : 'sec'}" data-act="claseTutoria" data-id="${cl.id}" title="Marca o quita este grupo como tu tutoría">${esTut ? '★ Mi tutoría' : '☆ Marcar tutoría'}</button><button class="btn mini sec" data-act="editarClase" data-id="${cl.id}">✏️ Editar clase</button>${cl.tutoriaLectiva ? '' : `<button class="btn mini sec" data-href="dossier/${encodeURIComponent(cl.id)}" title="Programación, criterios, pruebas, resultados, asistencia y diversidad en un documento">📁 Dossier</button>`}`;
   return cabecera(`${h(cl.nombre)}${esTut ? ' <span class="chip tutor">Tutoría</span>' : ''}`, botonesCl, '#clases') + tabs + selGrupo + cuerpo;
 }
 // Clases con varios grupos (Arte 2.º D + 2.º E): ver uno o todos
@@ -592,9 +593,9 @@ function vCalificar(id) {
 
 function fichaNotas(a) {
   const cls = clasesDeAlumno(a); if (!cls.some(cl => EV.pruebasDe(cl.id).length)) return '';
-  return `<div class="card" style="overflow-x:auto"><h2>Notas</h2><table class="tabla"><thead><tr><th>Materia</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th></tr></thead><tbody>
+  return `<div class="card" style="overflow-x:auto"><h2>Notas</h2><table class="tabla"><thead><tr><th>Materia</th><th>1.ª</th><th>2.ª</th><th>3.ª</th><th>Final</th><th class="no-imprimir"></th></tr></thead><tbody>
     ${cls.map(cl => { const ns = [1, 2, 3].map(e => EV.notaEval(cl.id, e, a.id).nota), f = EV.notaFinal(cl.id, a.id);
-      return `<tr><td><span class="punto" style="background:${colorClase(cl)}"></span>${h(M.get('materias', cl.materia)?.nombre)}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b> ${EV.CALIF(f)}</td></tr>`; }).join('')}
+      return `<tr><td><span class="punto" style="background:${colorClase(cl)}"></span>${h(M.get('materias', cl.materia)?.nombre)}</td>${ns.map(n => `<td class="${clsNota(n)}">${fmt(n)}</td>`).join('')}<td class="${clsNota(f)}"><b>${fmt(f)}</b> ${EV.CALIF(f)}</td><td class="no-imprimir">${EV.pruebasDe(cl.id).length ? `<button class="btn mini sec no" data-href="reclama/${encodeURIComponent(cl.id)}/${encodeURIComponent(a.id)}" title="Informe de calificación: cómo sale la nota, prueba a prueba y criterio a criterio">📄 Informe</button>` : ''}</td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
 
@@ -1534,6 +1535,8 @@ function aplicarHorario(cfg) {
   Object.assign(ACCIONES, PQ.ACCIONES); paqTarjeta = PQ.tarjeta;
   const P = COMP.instalar({ h, fmt, clsNota, gTag, nombreAl, alumnosVista, verColores: cl => cl.grupos.length > 1 && !grupoSel[cl.id], clasesDeAlumno, colorClase, pintar });
   Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); P.FICHA.pestana = '🧩 Criterios y competencias'; FICHA_EXTRA.splice(1, 0, P.FICHA);
+  const XP = EXP.instalar({ h, br, cabecera, fechaCorta, modal, botonesModal, toast, pintar, nombreAl, fmt, clsNota, clasesDeAlumno, alumnosClase, statsAlumno, curso });
+  Object.assign(VISTAS, XP.VISTAS); Object.assign(SECCION, XP.SECCION); Object.assign(ACCIONES, XP.ACCIONES); FICHA_EXTRA.push(XP.FICHA);
 }
 
 // ======================================================================
