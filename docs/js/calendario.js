@@ -61,7 +61,7 @@ const FINALES = { HART: { 11: { sesiones: 7 }, 16: { sesiones: 4 }, 17: { sesion
 
 export function instalar(ctx) {
   X = ctx;
-  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'informes' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); }, editarCalendario } };
+  return { VISTAS: { curso: vCurso }, SECCION: { curso: 'informes' }, ACCIONES: { calClase({ c }) { claseCal = c || ''; X.pintar(); }, editarCalendario, calendarioPdf } };
 }
 
 const sumar = (f, d) => { const x = M.deIso(f); x.setDate(x.getDate() + d); return M.iso(x); };
@@ -246,23 +246,46 @@ export function tarjetaAjustes() {
   return `<div class="card"><h2>📅 Calendario escolar ${X.h(X.cursoId())}</h2>
     <p class="small">${k.provisional ? '⚠️ <b>Provisional</b>: estimado a partir de 2026-27. Cámbialo cuando la Junta publique la Orden del calendario escolar (suele ser en mayo).' : `✅ ${c?.calendario ? 'Guardado para este curso' : 'Oficial'} · ${X.h(k.fuente || '')}`}</p>
     <p class="small"><span class="chip">Clases desde ${X.fechaCorta(k.inicio)}</span> ${k.trim.map(t => `<span class="chip">${t.n}.º trim. hasta ${X.fechaCorta(t.fin)}</span>`).join(' ')} <span class="chip">${(k.noLectivos || []).length} no lectivos</span></p>
-    <button class="btn mini sec no" data-act="editarCalendario">✏️ Revisar y cambiar</button>
+    <div class="fila" style="flex-wrap:wrap"><button class="btn mini sec no" data-act="editarCalendario">✏️ Revisar y cambiar</button>
+      <button class="btn mini sec no" data-act="calendarioPdf">📄 Leer el PDF de la Junta</button></div>
+    <p class="muted small">El PDF es el «Calendario escolar» de educa.jcyl.es (o la Orden del BOCYL). Se lee en este dispositivo y abre las fechas para que las revises; también puedes escribirlas a mano.</p>
     <p class="muted small">Lo usan Hoy (días sin clase), el diario, el calendario del curso, el seguimiento del temario y los informes por trimestre.</p></div>`;
 }
 
-async function editarCalendario() {
+// Lee el PDF de la Junta y abre el editor con lo encontrado (no guarda nada sin revisar)
+async function calendarioPdf() {
   const c = X.curso(); if (!c) return X.toast('Primero crea o elige un curso.');
-  const k = calendarioDe(c), anio = Number(c.id.slice(0, 4));
+  const f = await X.elegirArchivo('.pdf'); if (!f) return;
+  X.toast('Leyendo el PDF…', 2000);
+  let p;
+  try { p = await (await import('./calpdf.js')).leerCalendarioPdf(f); } catch (e) { return X.toast('No he podido leer el PDF: ' + (e.message || e), 7000); }
+  if (!p.encontrados) return X.toast('No encuentro fechas del calendario escolar en ese PDF.', 6000);
+  const anioPdf = Number((p.inicio || '').slice(0, 4));
+  if (anioPdf && anioPdf !== Number(c.id.slice(0, 4)) && !confirm(`El PDF parece del curso ${anioPdf}-${String(anioPdf + 1).slice(2)} y el curso activo es ${c.id}. ¿Usarlo de todos modos?`)) return;
+  const k = calendarioDe(c);
+  // la fiesta local no viene en el PDF: se conserva la del calendario actual si cae dentro del nuevo curso
+  const fin = p.fin.ESO || '9', locales = (k.noLectivos || []).filter(x => /local/i.test(x[1]) && x[0] >= (p.inicio || '0') && x[0] <= fin && !p.noLectivos.some(y => y[0] === x[0]));
+  const base = { fuente: p.fuente, inicio: p.inicio || '', fin: { ESO: p.fin.ESO || '', BACH1: p.fin.BACH1 || '', BACH2: p.fin.BACH2 || '' },
+    trim: p.trim || [1, 2, 3].map(n => ({ n, ini: '', fin: '' })), noLectivos: [...p.noLectivos, ...locales].sort((a, b) => a[0].localeCompare(b[0])) };
+  const avisos = [...p.avisos, locales.length ? '' : 'Añade la fiesta local de tu municipio: no viene en el PDF.'].filter(Boolean);
+  return editarCalendario({}, { base, avisos, encontrados: p.encontrados });
+}
+
+async function editarCalendario(_ = {}, desdePdf = null) {
+  const c = X.curso(); if (!c) return X.toast('Primero crea o elige un curso.');
+  const k = desdePdf?.base || calendarioDe(c), anio = Number(c.id.slice(0, 4));
   const campo = (n, t, v) => `<div><label class="campo">${t}</label><input name="${n}" value="${dmy(v)}" placeholder="dd/mm/aaaa" style="width:120px" required></div>`;
   const r = await X.modal(`<h2>📅 Calendario escolar · ${X.h(c.id)}</h2>
-    <p class="small">Copia las fechas de la Orden del calendario escolar de Castilla y León (BOCYL) y añade la fiesta local. Formato dd/mm/aaaa.</p>
+    ${desdePdf ? `<div class="aviso"><span>📄 Leído del PDF: ${desdePdf.encontrados} fechas. <b>Revísalas antes de guardar.</b>${desdePdf.avisos.map(a => '<br>⚠️ ' + X.h(a)).join('')}</span></div>` : ''}
+    <p class="small">Escribe las fechas de la Orden del calendario escolar de Castilla y León (BOCYL) y añade la fiesta local. Formato dd/mm/aaaa. También puedes leerlas del PDF de la Junta.</p>
     <div class="fila" style="flex-wrap:wrap">${campo('inicio', 'Inicio de clases', k.inicio)}${campo('ESO', 'Fin ESO', k.fin.ESO)}${campo('BACH1', 'Fin 1.º Bach', k.fin.BACH1)}${campo('BACH2', 'Fin 2.º Bach', k.fin.BACH2)}</div>
     ${k.trim.map(t => `<div class="fila" style="flex-wrap:wrap">${campo(`t${t.n}i`, `${t.n}.º trim. desde`, t.ini) + campo(`t${t.n}f`, `${t.n}.º trim. hasta`, t.fin)}</div>`).join('')}
     <label class="campo">Días no lectivos: uno por línea, «fecha | nombre» o «desde - hasta | nombre»</label>
     <textarea name="nl" rows="10" style="width:100%;font-family:monospace">${X.h((k.noLectivos || []).map(lineaNL).join('\n'))}</textarea>
     <label class="campo">Fuente</label><input name="fuente" value="${X.h(k.provisional ? '' : k.fuente || '')}" placeholder="Orden EDU/…/${anio + 1} y fiesta local" style="width:100%">
-    ${X.botonesModal('Guardar', anio === 2026 && c.calendario ? '<button class="btn sec" value="def" formnovalidate style="margin-right:auto">Volver al oficial 2026-27</button>' : '')}`);
+    ${X.botonesModal('Guardar', '<button class="btn sec" value="pdf" formnovalidate style="margin-right:auto">📄 Leer PDF</button>' + (anio === 2026 && c.calendario ? '<button class="btn sec" value="def" formnovalidate>Volver al oficial 2026-27</button>' : ''))}`);
   if (!r) return;
+  if (r._accion === 'pdf') return calendarioPdf();
   if (r._accion === 'def') { const { calendario, ...resto } = c; M.put('cursos', resto); X.toast('Calendario oficial 2026-27.'); return X.pintar(); }
   const F = {};
   for (const n of ['inicio', 'ESO', 'BACH1', 'BACH2', 't1i', 't1f', 't2i', 't2f', 't3i', 't3f']) { F[n] = leerF(r[n]); if (!F[n]) return X.toast(`Revisa la fecha «${r[n] || ''}».`); }
