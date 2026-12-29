@@ -133,7 +133,27 @@ const alPend = p => p.alumno ? M.get('alumnos', p.alumno) : (p.libreNombre ? { i
 const grupoAl = a => a.libre ? a.grupoTxt : (M.get('grupos', a.grupo)?.nombre || '');
 const nomAl = a => a.libre ? `<span title="No le doy clase">${X.h(X.nombreAl(a))}</span>` : `<span class="enlace" data-href="alumno/${encodeURIComponent(a.id)}">${X.h(X.nombreAl(a))}</span>`;
 const alumnosCurso = () => X.gruposCurso().flatMap(g => X.alumnosDe(g.id).map(a => ({ ...a, g: g.nombre })));
-const mediaPend = p => { const ns = (p.fechas || []).filter(f => String(f.nota ?? '').trim() !== '').map(f => Number(String(f.nota).replace(',', '.'))).filter(n => !isNaN(n)); return ns.length ? media(ns) : null; };
+// Nota automática de una pendiente. Con partes («1.ª parte», «2.ª parte» en el nombre): en cada parte,
+// prueba con su % (60 por defecto, editable) y actividades el resto;
+// si falta una, cuenta la que hay. La final es la media de las partes.
+// Una prueba sin parte (la de todo el curso, en mayo, o la extraordinaria) sustituye a las partes. Sin partes: media.
+export const PESO_PRUEBA_PEND = 60;   // por defecto; cada pendiente puede tener el suyo (p.pesoPrueba)
+const numNota = v => { const n = Number(String(v ?? '').trim().replace(',', '.')); return String(v ?? '').trim() !== '' && !isNaN(n) ? n : null; };
+export function mediaPend(p) {
+  const w = Math.min(100, Math.max(0, Number(p.pesoPrueba ?? PESO_PRUEBA_PEND) || 0)) / 100;
+  const fs = (p.fechas || []).map(f => ({ ...f, n: numNota(f.nota), parte: (String(f.nombre || '').match(/(\d+)\s*\.?\s*[ªa]?\s*parte/i) || [])[1] })).filter(f => f.n != null);
+  if (!fs.length) return null;
+  if (!fs.some(f => f.parte)) return media(fs.map(f => f.n));
+  const partes = {};
+  const glob = fs.filter(f => !f.parte && f.tipo === 'examen');   // prueba de todo el curso (mayo) o extraordinaria: manda la última
+  if (glob.length) return glob[glob.length - 1].n;
+  for (const f of fs.filter(f => f.parte)) (partes[f.parte] ||= []).push(f);
+  const notas = Object.values(partes).map(xs => {
+    const ex = media(xs.filter(f => f.tipo === 'examen').map(f => f.n)), ac = media(xs.filter(f => f.tipo !== 'examen').map(f => f.n));
+    return ex != null && ac != null ? ex * w + ac * (1 - w) : (ex ?? ac);
+  });
+  return Math.round(media(notas) * 100) / 100;
+}
 const notaPend = p => String(p.notaFinal ?? '').trim() !== '' ? Number(String(p.notaFinal).replace(',', '.')) : mediaPend(p);
 
 function tarjetaClases() {
@@ -154,7 +174,7 @@ function vPendientes() {
       <td><span class="chip ${ESTADO_CLS[p.estado || 'curso']}">${ESTADO[p.estado || 'curso']}</span>${p.informada ? ' <span title="Familia informada">👪✔</span>' : ''}</td>
       <td class="no-imprimir"><button class="btn mini sec no" data-href="pendplan/${p.id}">📄 Plan</button> <button class="icono no" data-act="pendEditar" data-id="${p.id}">✏️</button></td></tr>`; }).join('')}
     </tbody></table></div>` : '<div class="vacio">No hay materias pendientes registradas.<br><br><button class="btn" data-act="pendEditar">+ Añadir</button></div>'}
-    <p class="muted small">Cada alumno con pendiente tiene un plan de recuperación (📄) para entregar a la familia. La nota final es la que pongas o, si no la pones, la media de las pruebas.</p></div>`;
+    <p class="muted small">Cada alumno con pendiente tiene un plan de recuperación (📄) para entregar a la familia. Nota final: la que pongas o, si no, la automática (en cada parte, la prueba con su % —60 por defecto— y las actividades el resto; después, media de las partes; una prueba de todo el curso las sustituye).</p></div>`;
 }
 
 function vPlanPend(id) {
@@ -195,7 +215,7 @@ const MAT_PEND = ['Geografía e Historia · 1.º ESO', 'Geografía e Historia ·
 const PLAN_DEPTO = {
   plan: 'Dos entregas durante el curso de las actividades del dossier que indique el departamento (los temas se dividen en dos partes).\nDos pruebas sobre las actividades de cada parte.\nSi no se supera así: prueba de todos los contenidos del curso pendiente en la fecha que fije Jefatura de Estudios (hacia mayo).\nSi tampoco se supera: prueba extraordinaria de finales de junio, en la fecha que fije el centro.',
   criterios: 'En cada parte: prueba 60 % y actividades 40 %.\nSe supera con un 5 de media entre las dos partes, aunque una de ellas esté suspensa.',
-  fechas: ' | entrega | Actividades del dossier · 1.ª parte |\n | examen | Prueba · 1.ª parte |\n | entrega | Actividades del dossier · 2.ª parte |\n | examen | Prueba · 2.ª parte |'
+  fechas: ' | entrega | Actividades del dossier · 1.ª parte |\n | examen | Prueba · 1.ª parte |\n | entrega | Actividades del dossier · 2.ª parte |\n | examen | Prueba · 2.ª parte |\n | examen | Prueba de todo el curso (solo si no supera) |'
 };
 const ACCIONES = {
   pdTrim({ e }) { trimPD = Number(e); X.pintar(); },
@@ -230,18 +250,19 @@ const ACCIONES = {
       <label class="campo">Criterios de calificación</label><textarea name="criterios" rows="2" placeholder="Ejemplo: actividades 40 % · examen 60 %. Se supera con 5.">${X.h(p.criterios || '')}</textarea>
       <label class="campo">Pruebas y entregas (una por línea: fecha | examen o entrega | nombre | nota)</label><textarea name="fechas" rows="3" placeholder="2027-01-20 | entrega | Cuadernillo 1.ª parte | 6,5&#10;2027-04-15 | examen | Examen final |">${X.h(fechas)}</textarea>
       <div class="fila" style="margin-top:6px"><button type="button" class="btn mini sec" id="pend-rellenar">📋 Rellenar con el plan del departamento</button><span class="muted small">El texto gris es solo un ejemplo: escribe o pulsa el botón.</span></div>
-      <div class="fila"><div><label class="campo">Nota final</label><input name="notaFinal" value="${X.h(p.notaFinal ?? '')}" style="width:80px" placeholder="auto"></div>
+      <div class="fila"><div><label class="campo">% de la prueba</label><input type="number" name="pesoPrueba" min="0" max="100" step="5" value="${X.h(p.pesoPrueba ?? 60)}" style="width:80px" title="En cada parte: este % la prueba y el resto las actividades"></div><div><label class="campo">Nota final</label><input name="notaFinal" value="${X.h(p.notaFinal ?? '')}" style="width:80px" placeholder="auto" title="Si la dejas vacía: en cada parte, la prueba con su % y las actividades el resto, y media de las partes. Una prueba de todo el curso sustituye a las partes."></div>
         <div style="flex:1"><label class="campo">Estado</label><select name="estado">${Object.entries(ESTADO).map(([k, t]) => `<option value="${k}" ${(p.estado || 'curso') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
       <label class="check"><input type="checkbox" name="informada" ${p.informada ? 'checked' : ''}> La familia ha recibido el plan</label>
       ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`, { onOpen: f => { const s = f.querySelector('#pend-al'), l = f.querySelector('#pend-libre'), ver = () => { l.style.display = s.value ? 'none' : ''; l.querySelector('[name=libreNombre]').required = !s.value; }; s.addEventListener('change', ver); ver();
       const ms = f.querySelector('#pend-mat'), mo = f.querySelector('#pend-otra'), verM = () => { mo.style.display = ms.value === 'otra' ? '' : 'none'; mo.required = ms.value === 'otra'; }; ms.addEventListener('change', verM); verM();
-      const rellenar = (todo) => { for (const k of ['plan', 'criterios', 'fechas']) if (todo || !f[k].value.trim()) f[k].value = PLAN_DEPTO[k]; };
+      const rellenar = (todo) => { for (const k of ['plan', 'criterios', 'fechas']) if (todo || !f[k].value.trim()) f[k].value = k === 'criterios' ? PLAN_DEPTO.criterios.replace('60 %', (Number(f.pesoPrueba.value) || 0) + ' %').replace('40 %', (100 - (Number(f.pesoPrueba.value) || 0)) + ' %') : PLAN_DEPTO[k]; };
       f.querySelector('#pend-rellenar').onclick = () => { if (['plan', 'criterios', 'fechas'].some(k => f[k].value.trim()) && !confirm('¿Sustituir el plan, los criterios y las pruebas por los del departamento?')) return; rellenar(true); };
       if (!id && EV.pesosDeSerie(cursoId)) rellenar(false); } });
     if (!r) return;
     if (r._accion === 'borrar') { if (confirm('¿Borrar esta materia pendiente?')) M.borrar('pendientes', id); return X.pintar(); }
     const fs = (r.fechas || '').split('\n').map(l => l.split('|').map(s => s.trim())).filter(x => x[0] || x[2]).map(([fecha, tipo, nombre, nota]) => ({ fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : '', tipo: /exam/i.test(tipo || '') ? 'examen' : 'entrega', nombre: nombre || '', nota: nota ?? '' }));
     const { _accion, fechas: _f, materiaSel, ...v } = r;
+    v.pesoPrueba = Math.min(100, Math.max(0, String(r.pesoPrueba ?? '').trim() === '' ? PESO_PRUEBA_PEND : Number(r.pesoPrueba) || 0));
     v.materia = materiaSel === 'otra' ? (r.materia || '').trim() : materiaSel;
     if (r.alumno) { v.libreNombre = v.libreApellidos = v.libreGrupo = ''; } else v.alumno = '';
     M.put('pendientes', { ...p, ...v, informada: !!r.informada, fechas: fs });

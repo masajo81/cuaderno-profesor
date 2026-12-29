@@ -178,6 +178,18 @@ await prueba('Pesos: de serie en tu cuaderno; sin pesos (todo igual) si se empez
   igual(EV.notaEval('cB', 1, 'al').nota, 6);
 });
 
+// ---------- Materias pendientes: nota automática ----------
+const DO = await import('./docente.js');
+await prueba('Pendientes: 60/40 en cada parte y media de las partes', () => {
+  const f = (tipo, nombre, nota) => ({ fecha: '', tipo, nombre, nota });
+  const partes = [f('entrega', 'Actividades · 1.ª parte', 5), f('examen', 'Prueba · 1.ª parte', 7), f('entrega', 'Actividades · 2.ª parte', 8), f('examen', 'Prueba · 2.ª parte', 4)];
+  igual(DO.mediaPend({ fechas: partes }), 5.9);                        // (6,2 + 5,6) / 2
+  igual(DO.mediaPend({ fechas: partes, pesoPrueba: 50 }), 6);          // (6 + 6) / 2
+  igual(DO.mediaPend({ fechas: partes.slice(0, 2) }), 6.2);            // solo la 1.ª parte
+  igual(DO.mediaPend({ fechas: [...partes, f('examen', 'Prueba de todo el curso', 6)] }), 6);   // la global manda
+  igual(DO.mediaPend({ fechas: [f('entrega', 'Cuadernillo', '6,5'), f('examen', 'Examen', 8)] }), 7.25);   // sin partes: media
+});
+
 M.reset(); C.clearPassword();
 // ---------- resultado ----------
 const ok = res.filter(r => r[0]).length;
