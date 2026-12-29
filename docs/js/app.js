@@ -12,10 +12,11 @@ import * as EX from './excel.js';
 import * as REU from './reuniones.js';
 import * as SEG from './seguimiento.js';
 import * as INF from './informes.js';
+import * as PAQ from './paquetes.js';
 import * as STI from './stilus.js';
 import * as COMP from './competencias.js';
 
-const VERSION = '0.16.0 · Todo en Clases y tutoria con un boton';
+const VERSION = '0.17.0 · Exportar por partes y comparar cursos';
 const $ = (s, el = document) => el.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = s => h(s).replace(/\n/g, '<br>');
@@ -860,6 +861,7 @@ function vAlumno(id) {
 }
 // Las fases siguientes (notas, tutoría) añaden bloques a la ficha aquí.
 const FICHA_EXTRA = [fichaNotas];
+let paqTarjeta = () => '';   // la pone paquetes.js
 
 // ======================================================================
 // Vista: GRUPOS
@@ -981,6 +983,7 @@ function vAjustes() {
         <button class="btn mini sec no" data-act="nuevaRubrica" data-base="cuaderno">⧉ Copiar la del cuaderno</button></div>
       <p class="muted small">Para trabajos, proyectos y situaciones de aprendizaje. Al crear una prueba, elige su rúbrica.</p>
     </div>
+    ${paqTarjeta()}
     <div class="card"><h2>🧪 Simulación del 1.er trimestre</h2>
       <p class="small">Rellena el diario desde el ${fechaCorta(CAL.INICIO_LECTIVO)} hasta hoy según tu horario y tus programaciones. En 3.º ESO hay examen tras cada tema y la SA «¿Quién manda aquí?» (3 sesiones, 23-27/11, antes de las elecciones del 29/11); en 1.º Bach, examen cada dos temas; en Arte, tres exámenes (Románico y Gótico, el jueves 17/12). Cada sesión trae una actividad 💡 propuesta para revisar.</p>
       ${M.all('sesiones', s => s.sim).length ? `<p class="small">✅ Simulación activa: ${M.all('sesiones', s => s.sim).length} sesiones.</p>` : ''}
@@ -1506,8 +1509,10 @@ function aplicarHorario(cfg) {
   if (T.avisosHoy) AVISOS_HOY.push(T.avisosHoy);
   const SG = SEG.instalar({ h, cabecera, fechaCorta, clasesCurso, alumnosClase, statsAlumno, cursoId: () => cursoId, nombreAl, fmt, clsNota, gruposCurso, alumnosDe, pintar });
   Object.assign(VISTAS, SG.VISTAS); Object.assign(SECCION, SG.SECCION); Object.assign(ACCIONES, SG.ACCIONES); AVISOS_HOY.unshift(SG.avisosHoy);
-  const IN = INF.instalar({ h, cabecera, fechaCorta, clasesCurso, alumnosClase, clasesDeAlumno, nombreAl, fmt, gruposCurso, alumnosDe, pintar });
+  const IN = INF.instalar({ cursoId: () => cursoId, h, cabecera, fechaCorta, clasesCurso, alumnosClase, clasesDeAlumno, nombreAl, fmt, gruposCurso, alumnosDe, pintar });
   Object.assign(VISTAS, IN.VISTAS); Object.assign(ACCIONES, IN.ACCIONES); FICHA_EXTRA.push(IN.FICHA);
+  const PQ = PAQ.instalar({ h, modal, botonesModal, toast, pintar, elegirArchivo, cursoId: () => cursoId });
+  Object.assign(ACCIONES, PQ.ACCIONES); paqTarjeta = PQ.tarjeta;
   const P = COMP.instalar({ h, fmt, clsNota, gTag, nombreAl, alumnosVista, verColores: cl => cl.grupos.length > 1 && !grupoSel[cl.id], clasesDeAlumno, colorClase, pintar });
   Object.assign(TABS_EXTRA_CLASE, P.TAB); Object.assign(RENDER_EXTRA_CLASE, P.RENDER); Object.assign(ACCIONES, P.ACCIONES); FICHA_EXTRA.splice(1, 0, P.FICHA);
 }

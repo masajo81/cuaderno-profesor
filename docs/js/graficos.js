@@ -39,7 +39,7 @@ export function barrasH({ items, max = 10, ref = null, ancho = 440, fila = 26, u
 
 // Líneas: varias series sobre las mismas categorías (máx. 8, en el orden fijo de la paleta).
 // series: [{ nombre, valores: [n|null], color? }]
-export function lineas({ cats, series, min = 0, max = 10, ref = null, alto = 220, ancho = 460, titulo = '', unidad = '' }) {
+export function lineas({ cats, series, min = 0, max = 10, ref = null, alto = 220, ancho = 460, titulo = '', unidad = '', paso = 1, fmtEje = null }) {
   const etiquetas = series.length <= 4;
   const m = { t: 14, r: etiquetas ? 96 : 14, b: 30, l: 30 }, W = ancho - m.l - m.r, H = alto - m.t - m.b;
   const xOf = i => m.l + (cats.length > 1 ? W * i / (cats.length - 1) : W / 2), yOf = v => m.t + H - H * (v - min) / (max - min);
@@ -48,9 +48,9 @@ export function lineas({ cats, series, min = 0, max = 10, ref = null, alto = 220
   for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 13) ends[k].y = ends[k - 1].y + 13;   // evita solapes de etiquetas
   const leyenda = series.length > 1 ? `<div class="viz-ley">${series.map((s, i) => `<span><i style="background:${col(s, i)}"></i>${esc(s.nombre)}</span>`).join('')}</div>` : '';
   return leyenda + `<svg class="viz" viewBox="0 0 ${ancho} ${alto}" role="img" aria-label="${esc(titulo)}">
-    ${[min, (min + max) / 2, max].map(t => `<line class="grid" x1="${m.l}" x2="${m.l + W}" y1="${yOf(t)}" y2="${yOf(t)}"/><text class="ax" x="${m.l - 6}" y="${yOf(t) + 4}" text-anchor="end">${num(t, 0)}${unidad}</text>`).join('')}
+    ${[min, (min + max) / 2, max].map(t => `<line class="grid" x1="${m.l}" x2="${m.l + W}" y1="${yOf(t)}" y2="${yOf(t)}"/><text class="ax" x="${m.l - 6}" y="${yOf(t) + 4}" text-anchor="end">${fmtEje ? fmtEje(t) : num(t, 0) + unidad}</text>`).join('')}
     ${ref != null ? `<line class="ref" x1="${m.l}" x2="${m.l + W}" y1="${yOf(ref)}" y2="${yOf(ref)}"/>` : ''}
-    ${cats.map((c, i) => `<text class="ax" x="${xOf(i)}" y="${alto - 10}" text-anchor="middle">${esc(c)}</text>`).join('')}
+    ${cats.map((c, i) => i % paso ? '' : `<text class="ax" x="${xOf(i)}" y="${alto - 10}" text-anchor="middle">${esc(c)}</text>`).join('')}
     ${series.map((s, i) => { const pts = s.valores.map((v, j) => v == null ? null : [xOf(j), yOf(v), v, j]);
       const tramos = []; let cur = []; for (const p of pts) { if (p) cur.push(p); else if (cur.length) { tramos.push(cur); cur = []; } } if (cur.length) tramos.push(cur);
       return `<g>${tramos.map(t => `<polyline fill="none" stroke="${col(s, i)}" stroke-width="2" stroke-linejoin="round" points="${t.map(p => p[0] + ',' + p[1]).join(' ')}"/>`).join('')}
