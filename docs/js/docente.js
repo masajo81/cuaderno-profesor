@@ -188,6 +188,8 @@ export function avisosHoy(f = hoy()) {
 
 // =====================================================================
 const NIVELES = ['1.º ESO', '2.º ESO', '3.º ESO', '4.º ESO', '1.º Bachillerato'];
+// Materias pendientes más habituales en el desplegable; «Otra…» deja escribir cualquiera
+const MAT_PEND = ['Geografía e Historia · 1.º ESO', 'Geografía e Historia · 2.º ESO', 'Geografía e Historia · 3.º ESO', 'Historia del Mundo Contemporáneo · 1.º Bachillerato'];
 const ACCIONES = {
   pdTrim({ e }) { trimPD = Number(e); X.pintar(); },
   async pdEditar({ clase, e }) {
@@ -213,7 +215,8 @@ const ACCIONES = {
     const r = await X.modal(`<h2>${id ? 'Editar' : 'Nueva'} materia pendiente</h2>
       <label class="campo">Alumno/a</label><select name="alumno" id="pend-al">${als.map(a => `<option value="${a.id}" ${p.alumno === a.id ? 'selected' : ''}>${X.h(a.g)} · ${X.h(X.nombreAl(a))}</option>`).join('')}<option value="" ${p.id && !p.alumno ? 'selected' : ''}>➕ Alumno/a al que no doy clase…</option></select>
       <div id="pend-libre" class="fila" style="flex-wrap:wrap"><div style="flex:2"><label class="campo">Apellidos</label><input name="libreApellidos" value="${X.h(p.libreApellidos || '')}"></div><div style="flex:1"><label class="campo">Nombre</label><input name="libreNombre" value="${X.h(p.libreNombre || '')}"></div><div style="flex:1"><label class="campo">Grupo</label><input name="libreGrupo" value="${X.h(p.libreGrupo || '')}" placeholder="4.º ESO B"></div></div>
-      <label class="campo">Materia pendiente (y curso)</label><input name="materia" required list="dl-pend" value="${X.h(p.materia || '')}"><datalist id="dl-pend">${NIVELES.map(n => `<option value="Geografía e Historia · ${n}">`).join('')}<option value="Historia del Mundo Contemporáneo · 1.º Bachillerato"></datalist>
+      <label class="campo">Materia pendiente (y curso)</label><select name="materiaSel" id="pend-mat">${MAT_PEND.map(m => `<option ${p.materia === m ? 'selected' : ''}>${X.h(m)}</option>`).join('')}<option value="otra" ${p.materia && !MAT_PEND.includes(p.materia) ? 'selected' : ''}>✏️ Otra materia o curso…</option></select>
+      <input name="materia" id="pend-otra" value="${X.h(p.materia && !MAT_PEND.includes(p.materia) ? p.materia : '')}" placeholder="Por ejemplo: Geografía e Historia · 4.º ESO" style="margin-top:6px">
       <div class="fila"><div><label class="campo">Responsable</label><select name="responsable"><option value="yo" ${p.responsable !== 'otro' ? 'selected' : ''}>Yo</option><option value="otro" ${p.responsable === 'otro' ? 'selected' : ''}>Otro profesor/a</option></select></div>
         <div style="flex:1"><label class="campo">Nombre (si es otro)</label><input name="profesor" value="${X.h(p.profesor || '')}"></div></div>
       <label class="campo">Plan de trabajo</label><textarea name="plan" rows="3" placeholder="Cuadernillo de actividades por unidades; entrega en dos partes; examen de los contenidos mínimos…">${X.h(p.plan || '')}</textarea>
@@ -222,11 +225,13 @@ const ACCIONES = {
       <div class="fila"><div><label class="campo">Nota final</label><input name="notaFinal" value="${X.h(p.notaFinal ?? '')}" style="width:80px" placeholder="auto"></div>
         <div style="flex:1"><label class="campo">Estado</label><select name="estado">${Object.entries(ESTADO).map(([k, t]) => `<option value="${k}" ${(p.estado || 'curso') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
       <label class="check"><input type="checkbox" name="informada" ${p.informada ? 'checked' : ''}> La familia ha recibido el plan</label>
-      ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`, { onOpen: f => { const s = f.querySelector('#pend-al'), l = f.querySelector('#pend-libre'), ver = () => { l.style.display = s.value ? 'none' : ''; l.querySelector('[name=libreNombre]').required = !s.value; }; s.addEventListener('change', ver); ver(); } });
+      ${X.botonesModal('Guardar', id ? '<button class="btn peligro" value="borrar" formnovalidate style="margin-right:auto">Borrar</button>' : '')}`, { onOpen: f => { const s = f.querySelector('#pend-al'), l = f.querySelector('#pend-libre'), ver = () => { l.style.display = s.value ? 'none' : ''; l.querySelector('[name=libreNombre]').required = !s.value; }; s.addEventListener('change', ver); ver();
+      const ms = f.querySelector('#pend-mat'), mo = f.querySelector('#pend-otra'), verM = () => { mo.style.display = ms.value === 'otra' ? '' : 'none'; mo.required = ms.value === 'otra'; }; ms.addEventListener('change', verM); verM(); } });
     if (!r) return;
     if (r._accion === 'borrar') { if (confirm('¿Borrar esta materia pendiente?')) M.borrar('pendientes', id); return X.pintar(); }
     const fs = (r.fechas || '').split('\n').map(l => l.split('|').map(s => s.trim())).filter(x => x[0] || x[2]).map(([fecha, tipo, nombre, nota]) => ({ fecha: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : '', tipo: /exam/i.test(tipo || '') ? 'examen' : 'entrega', nombre: nombre || '', nota: nota ?? '' }));
-    const { _accion, fechas: _f, ...v } = r;
+    const { _accion, fechas: _f, materiaSel, ...v } = r;
+    v.materia = materiaSel === 'otra' ? (r.materia || '').trim() : materiaSel;
     if (r.alumno) { v.libreNombre = v.libreApellidos = v.libreGrupo = ''; } else v.alumno = '';
     M.put('pendientes', { ...p, ...v, informada: !!r.informada, fechas: fs });
     const dv = r.alumno && M.get('diversidad', r.alumno); if (r.alumno && !dv?.nec?.pendiente) M.put('diversidad', { id: r.alumno, medidas: [], ...(dv || {}), nec: { ...(dv?.nec || {}), pendiente: true } }, { silencioso: true });
